@@ -735,7 +735,7 @@ html.pwa.pdk body{background:#030605}
 <body>
 <div class="wrap">
  <div class="top">
-  <div><div class="brand"><span class="mk"></span>porta</div><p>Von Tür zu Tür. Prototyp v25 · Als Web-App aufs iPhone</p></div>
+  <div><div class="brand"><span class="mk"></span>porta</div><p>Von Tür zu Tür. Prototyp v26 · Echte Suche in der Web-App</p></div>
   <div class="ctrls">
       <div class="seg-top" role="group" aria-label="Darstellung"><button id="tLight" onclick="S.theme='light';render()">Hell</button><button id="tDark" onclick="S.theme='dark';render()">Dunkel</button><button id="tBig" onclick="S.big=!S.big;render()" aria-label="Grössere Schrift">Aa+</button></div>
   </div>
@@ -842,9 +842,11 @@ function mapLoc(j){ const s=((j&&j.stations)||[]).find(x=>x&&x.coordinate&&x.coo
  return [String(s.name).replace(/^Zürich,\s*/,""),s.coordinate.x,s.coordinate.y,[],s.id||s.name]; }
 
 /* ---------- Gespeicherter Zustand (nur auf diesem Gerät) ---------- */
-function saveState(){ try{ if(typeof localStorage==="undefined"||typeof S==="undefined") return; const o={v:16}; ["trips","ai","groups","points","history","rides","redeemed","theme","big","reduce","notif","prefs","privacy","faceid","onbSel","perms","tickets","inbox","webSwap","webSwapK"].forEach(k=>{ o[k]=S[k]; }); localStorage.setItem("porta.v16",JSON.stringify(o)); }catch(e){} }
-function loadState(){ try{ if(typeof localStorage==="undefined") return false; const o=JSON.parse(localStorage.getItem("porta.v16")||"null"); if(!o||o.v!==16) return false; Object.keys(o).forEach(k=>{ if(k!=="v"&&o[k]!==undefined&&o[k]!==null) S[k]=o[k]; }); S.restored=true; return true; }catch(e){ return false; } }
-function resetState(){ try{ localStorage.removeItem("porta.v16"); }catch(e){} if(typeof location!=="undefined"&&location.reload) location.reload(); }
+// v26: Echt-Modus der Web-App speichert getrennt vom Demo-Stand
+const SKEY=()=>typeof REAL!=="undefined"&&REAL?"porta.real1":"porta.v16";
+function saveState(){ try{ if(typeof localStorage==="undefined"||typeof S==="undefined") return; const o={v:16}; ["trips","ai","groups","points","history","rides","redeemed","theme","big","reduce","notif","prefs","privacy","faceid","onbSel","perms","tickets","inbox","webSwap","webSwapK"].forEach(k=>{ o[k]=S[k]; }); localStorage.setItem(SKEY(),JSON.stringify(o)); }catch(e){} }
+function loadState(){ try{ if(typeof localStorage==="undefined") return false; const o=JSON.parse(localStorage.getItem(SKEY())||"null"); if(!o||o.v!==16) return false; Object.keys(o).forEach(k=>{ if(k!=="v"&&o[k]!==undefined&&o[k]!==null) S[k]=o[k]; }); S.restored=true; return true; }catch(e){ return false; } }
+function resetState(){ try{ localStorage.removeItem(SKEY()); }catch(e){} if(typeof location!=="undefined"&&location.reload) location.reload(); }
 
 /* =================== v19: Übergabe Webseite → App ===================
    Gemeinsam in beiden Builds (Webseite: build_web.py, App: build.py). Nur reine Funktionen, keine Bezüge auf app.js/site.js.
@@ -1057,7 +1059,9 @@ const TYPE={flight:{l:"Flug",i:"plane"},train:{l:"Zug",i:"train"},bus:{l:"Bus & 
 const tico=(t,lg)=>`<span class="ico ${lg?"lg":""}">${ic(TYPE[t].i,1.9)}</span>`;
 const demo=t=>`<span class="demo">${ic("spark",2).replace("<svg","<svg width='11' height='11'")}${t||"Platzhalter"}</span>`;
 /* =================== Zeit =================== */
-const TODAY=new Date(2026,10,8);   // Prototyp-Datum: Sonntag, 8. November 2026
+// v26: Echt-Modus nur in der Web-App (PORTA_PWA) und nur, solange Cedric nicht «Demo-Daten» eingeschaltet hat (Konto → Daten und Quellen).
+const REAL=(()=>{ if(typeof PORTA_PWA==="undefined"||!PORTA_PWA) return false; try{ return localStorage.getItem("porta.demo")!=="1"; }catch(e){ return true; } })();
+const TODAY=REAL?(d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()))(new Date()):new Date(2026,10,8);   // Prototyp-Datum: Sonntag, 8. November 2026
 const WD=["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"], MO=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 const toD=iso=>{const [y,m,d]=iso.split("-").map(Number);return new Date(y,m-1,d)};
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -1090,8 +1094,8 @@ function parseDate(t){
  if(/übermorgen/.test(t)) return iso(addDays(TODAY,2));
  if(/morgen/.test(t)) return iso(addDays(TODAY,1));
  if(/heute|jetzt|gleich/.test(t)) return iso(TODAY);
- const m=t.match(/(\d{1,2})\.\s?(\d{1,2})\.?(?:\s?(\d{2,4}))?/); if(m){ const d=new Date(2026,+m[2]-1,+m[1]); return iso(d<TODAY?new Date(2027,+m[2]-1,+m[1]):d); }
- const mn=t.match(/(\d{1,2})\.?\s?(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)/); if(mn) return iso(new Date(2026,MO.map(x=>x.toLowerCase()).indexOf(mn[2]),+mn[1]));
+ const m=t.match(/(\d{1,2})\.\s?(\d{1,2})\.?(?:\s?(\d{2,4}))?/); if(m){ const Y=TODAY.getFullYear(), d=new Date(Y,+m[2]-1,+m[1]); return iso(d<TODAY?new Date(Y+1,+m[2]-1,+m[1]):d); }
+ const mn=t.match(/(\d{1,2})\.?\s?(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)/); if(mn) return iso(new Date(TODAY.getFullYear(),MO.map(x=>x.toLowerCase()).indexOf(mn[2]),+mn[1]));
  const days=["so","mo","di","mi","do","fr","sa"], full=["sonntag","montag","dienstag","mittwoch","donnerstag","freitag","samstag"];
  for(let i=0;i<7;i++){ if(new RegExp(`\\b(${full[i]}|${days[i]})\\b`).test(t)){ let n=(i-TODAY.getDay()+7)%7||7; return iso(addDays(TODAY,n)); } }
  if(/wochenende/.test(t)) return iso(addDays(TODAY,(6-TODAY.getDay()+7)%7||7));
@@ -1183,6 +1187,7 @@ const TPL={
   opts:[
    {id:"a",badge:"Empfohlen",why:"72 Wasserfälle, kurze Wege mit Kindern",dep:"08:02",arr:"10:28",dur:"2 h 26",tr:2,co2:"1,4 kg",legs:[["train","08:02","Zürich HB → Interlaken Ost","IC 61","SBB",34],["train","10:05","Interlaken Ost → Lauterbrunnen","Berner Oberland-Bahn","BOB",7.6],["bus","10:40","Lauterbrunnen → Trümmelbachfälle","Postauto","PostAuto",3.2]]},
    {id:"b",badge:"Günstigste",why:"Sparbillett, eine Stunde früher",dep:"07:02",arr:"09:28",dur:"2 h 26",tr:1,co2:"1,4 kg",legs:[["train","07:02","Zürich HB → Interlaken Ost","IC 61 · Sparbillett","SBB",19],["train","09:05","Interlaken Ost → Lauterbrunnen","Berner Oberland-Bahn","BOB",7.6]]}]},
+ live:{name:"",short:"",scene:"city",map:"gen",daily:true,steps:["Startpunkt bestimmen","Verbindungen live abfragen","Preise mit deinem Abo schätzen"],opts:[]},
  gen:{name:"",short:"",scene:"lake",map:"gen",steps:["Ziel erkannt","Fahrplan und Verbindungen","Preise mit deinem Abo"],
   opts:[
    {id:"a",badge:"Empfohlen",why:"Gute Verbindung, wenig Umsteigen",dep:"08:32",arr:"11:05",dur:"2 h 33",tr:1,co2:"1,6 kg",legs:[["train","08:32","Zürich HB → {D}","IC","SBB",42]]},
@@ -1190,7 +1195,7 @@ const TPL={
 };
 /* =================== Zustand =================== */
 const S={dev:"phone",tab:"home",screen:"home",stack:[],anim:null,trip:"zer",tripTab:"plan",
- trips:JSON.parse(JSON.stringify(SEED_TRIPS)),flow:null,mapTrip:"zer",mapSel:"z2",mapDraw:true,
+ trips:REAL?[]:JSON.parse(JSON.stringify(SEED_TRIPS)),flow:null,mapTrip:"zer",mapSel:"z2",mapDraw:true,
  acct:"me",perms:{c:2,l:2,m:0,n:0},mapApp:"apple",theme:"light",big:false,reduce:false,
  live:"ok",onb:0,onbSel:{abo:"Halbtax",who:"Familie",maps:"apple"},
  points:3240,redeemed:[],history:[["Zermatt-Wochenende gebucht","+830"],["Zug statt Flug nach Paris","+340"],["Lena eingeladen","+500"]],
@@ -1232,6 +1237,7 @@ function addHint(ins){ const t=$("askIn"); if(!t) return; t.value=(t.value&&!/\s
 function dictate(){ const t=$("askIn"); if(!t) return; const m=$("mic"); if(m&&m.classList) m.classList.add("rec"); const P="Nächstes Wochenende in die Berge, zu viert, mit dem Zug."; let i=0; const tick=()=>{ i+=3; t.value=P.slice(0,i); const g=$("askGo"); if(g) g.disabled=false; if(i<P.length) setTimeout(tick,22); else if(m&&m.classList) m.classList.remove("rec"); }; tick(); }
 /* =================== Planen und Buchen =================== */
 function understand(text){
+ if(REAL) return understandLive(text);
  const t=text.toLowerCase().trim(), has=(...w)=>w.some(x=>t.includes(x));
  let key=null, dest="";
  if(has("kyoto","japan")) key="@kyo";
@@ -1279,6 +1285,7 @@ function answerText(){
 function nextQ(){ const F=S.flow; F.qi++; if(F.qi>=F.qs.length){ F.phase="think"; F.step=0; render(); runThink(); } else render(); scrollEnd(); }
 function runThink(){
  if(!S.flow||S.flow.phase!=="think") return;
+ if(S.flow.u.key==="live"){ liveSearch(); return; }
  const n=TPL[S.flow.u.key].steps.length, fast=reduceMotion();
  const tick=()=>{ if(!S.flow||S.flow.phase!=="think"||S.screen!=="flow") return; S.flow.step++; if(S.flow.step>n){ S.flow.phase="opts"; render(); scrollEnd(); return; } const el=document.querySelectorAll(".steps div"); if(el[S.flow.step-1]&&el[S.flow.step-1].classList) el[S.flow.step-1].classList.add("ok"); setTimeout(tick,fast?0:160); };
  setTimeout(tick,fast?0:120);
@@ -1295,27 +1302,111 @@ function rankOpts(T,u){
 }
 const optPrice=(o,u)=>o.legs.reduce((s,l)=>s+l[5],0)*(["hotel","taxi"].includes(o.legs[0][0])?1:u.people.length);
 const legName=(l,u)=>l[2].replace("{D}",u.dest);
+/* ===== v26: Echt-Modus (Web-App) · freie Zielsuche mit echten ÖV-Verbindungen =====
+   Fahrplan: transport.opendata.ch (offen, CORS). Startpunkt: GPS → nächste Haltestelle. Preise: Schätzung nach Luftlinie und Abo
+   (es gibt keine offene Preis-Schnittstelle der SBB). Buchung bleibt Simulation. */
+const LIVE_CUT=/\s+(?:am|um|ab|gegen|morgen|heute|übermorgen|mit|für|bis|diesen|diese|nächsten|nächste|kommenden|jetzt|gleich|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b|[,!?]/i;
+function understandLive(text){
+ const raw=text.trim(), t=raw.toLowerCase(), cut=x=>x?x.split(LIVE_CUT)[0].replace(/\.$/,"").trim():"";
+ let from="", dest="";
+ const m=raw.match(/\bvon\s+(.+?)\s+(?:nach|zum|zur|bis)\s+(.+)/i);
+ if(m){ from=cut(m[1]); dest=cut(m[2]); }
+ else { const n=raw.match(/\b(?:nach|zum|zur|in die|in den|ins|richtung)\s+(.+)/i); if(n) dest=cut(n[1]); }
+ if(!dest){ const w=cut(raw.replace(/^(ich\s+)?(will|möchte|muss|fahre|gehe)\s+/i,"")); if(w&&w.split(/\s+/).length<=4&&!/^\d/.test(w)) dest=w; }
+ if(/\b(nach hause|heim|zuhause|zu hause)\b/i.test(t)) dest=S.homeStop||"";
+ if(/^mein standort$/i.test(from)) from="";
+ const t2=t.replace(/\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{2,4})?/g," "), hm=t2.match(/\b(?:um|ab|gegen)\s+(\d{1,2})(?![\d.:])/);
+ const date=parseDate(t)||iso(TODAY), tt=parseTime(t2)||(hm?String(hm[1]).padStart(2,"0")+":00":null);
+ const time=tt&&+tt.slice(0,2)<24?tt:date===iso(TODAY)?hhmm(new Date()):"08:00";
+ const pe=parsePeople(t);
+ return {key:"live",dest,from,date,time,timeSet:!!tt,people:pe||["c"],peopleSet:!!pe,budget:parseBudget(t),prio:parsePrio(t),text};
+}
+function myStation(){
+ return new Promise(res=>{
+  const g=typeof navigator!=="undefined"&&navigator.geolocation; if(!g||!canFetch()) return res(null);
+  let done=false; const fin=v=>{ if(!done){ done=true; res(v); } }; setTimeout(()=>fin(null),12000);
+  g.getCurrentPosition(p=>{ getJSON(API.tp+"/locations?"+q({x:p.coords.latitude,y:p.coords.longitude,type:"station"})).then(j=>{ const s=((j&&j.stations)||[]).find(x=>x&&x.id&&x.name); fin(s?{name:s.name,id:s.id,dist:s.distance}:null); },()=>fin(null)); },()=>fin(null),{enableHighAccuracy:false,timeout:9000,maximumAge:120000});
+ });
+}
+const ptCat=c=>{ c=String(c||"").toUpperCase(); return /^(B|BUS|NFB|T|TRAM|NFT|KB|EXB|M|NFO)$/.test(c)?"bus":/^(BAT|FAE|BAV|KAT)$/.test(c)?"ferry":"train"; };
+// Schätzung: Normalpreis 2. Klasse ≈ CHF 0.55 pro km Luftlinie, mindestens CHF 4.40; Halbtax halbiert (mind. 2.30), GA gratis, Verbund nur im Nahbereich.
+function fareEst(km,abo){ const full=Math.max(4.4,0.55*km), a=abo||"Keins"; const p=a==="GA"?0:a==="Halbtax"?Math.max(2.3,full/2):a==="Verbund"&&km<15?0:full; return Math.round(p*5)/5; }
+const kmGeo=(a,b)=>{ if(!a||!b||a.x==null||b.x==null) return 0; const R=6371,r=x=>x*Math.PI/180,h=Math.sin(r(b.x-a.x)/2)**2+Math.cos(r(a.x))*Math.cos(r(b.x))*Math.sin(r(b.y-a.y)/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const fmtMin=m=>m<60?m+" Min.":Math.floor(m/60)+" h "+String(m%60).padStart(2,"0");
+const stName=n=>String(n||"").trim();
+function liveOpts(j,abo,now){
+ const t0=now||Date.now();
+ const out=((j&&j.connections)||[]).map((c,k)=>{
+  const f=c.from||{}, t=c.to||{}; if(!f.departureTimestamp||!t.arrivalTimestamp) return null;
+  let co2=0;
+  const legs=(c.sections||[]).map(s=>{ const d=s.departure||{}, a=s.arrival||{}, ds=d.station||{}, as=a.station||{}, km=kmGeo(ds.coordinate,as.coordinate)*1.2;
+   const nm=`${stName(ds.name)} → ${stName(as.name)}`;
+   if(s.journey){ const ty=ptCat(s.journey.category); co2+=km*(ty==="bus"?0.08:ty==="ferry"?0.1:0.008);
+    return [ty,tsHM(d.departureTimestamp),nm,lineName(s.journey.category,s.journey.number)+(d.platform?(ty==="train"?" · Gleis ":" · Kante ")+d.platform:"")+(s.journey.to?" · Richtung "+stName(s.journey.to).replace(/^Zürich,\s*/,""):""),stName(s.journey.operator)||"ÖV",0]; }
+   const w=Math.max(1,Math.round(((s.walk&&s.walk.duration)||60)/60)); return ["walk",tsHM(d.departureTimestamp||f.departureTimestamp),nm,w+" Min. zu Fuss","",0];
+  });
+  const pt=legs.find(l=>l[0]!=="walk"); if(pt) pt[5]=fareEst(kmGeo((f.station||{}).coordinate,(t.station||{}).coordinate),abo);
+  const min=Math.round((t.arrivalTimestamp-f.departureTimestamp)/60), first=pt||legs[0]||[], pl=f.platform||"";
+  const inM=Math.round((f.departureTimestamp*1000-t0)/60000);
+  return {id:"c"+k,badge:"Später",why:(inM<=0?"Fährt jetzt":inM<60?`Fährt in ${inM} Min.`:`Fährt um ${tsHM(f.departureTimestamp)}`)+(pl?(first[0]==="train"?" ab Gleis ":" ab Kante ")+pl:""),
+   dep:tsHM(f.departureTimestamp),arr:tsHM(t.arrivalTimestamp),dur:fmtMin(min),min,tr:c.transfers||0,co2:co2.toFixed(1).replace(".",",")+" kg",delay:f.delay||0,depTs:f.departureTimestamp,legs};
+ }).filter(Boolean).sort((a,b)=>a.depTs-b.depTs);
+ // Umwege (z. B. Nachtverbindungen mit stundenlangem Warten) ausblenden, wenn es deutlich Schnelleres gibt
+ const best=out.length?Math.min(...out.map(o=>o.min)):0;
+ out.splice(0,out.length,...out.filter(o=>!(o.min>best*1.8&&o.min-best>60)));
+ if(out.length){ out[0].badge="Nächste";
+  const fast=out.reduce((a,b)=>b.min<a.min?b:a); if(fast!==out[0]) fast.badge="Schnellste";
+  const few=out.reduce((a,b)=>b.tr<a.tr?b:a); if(few.badge==="Später"&&few.tr<out[0].tr) few.badge="Weniger umsteigen"; }
+ return out;
+}
+function liveSearch(){
+ const F=S.flow, u=F.u, T=TPL.live, slow=!reduceMotion();
+ T.opts=[]; T.at=""; T.steps=["Startpunkt bestimmen","Verbindungen live abfragen","Preise mit deinem Abo schätzen"];
+ T.name="Nach "+u.dest; T.short=u.dest;
+ const alive=()=>S.flow===F&&F.phase==="think";
+ const step=(i,txt)=>{ if(!alive()) return; if(txt) T.steps[i-1]=txt; F.step=i; render(); };
+ const fail=msg=>{ if(!alive()) return; F.phase="err"; F.err=msg; render(); scrollEnd(); };
+ if(!canFetch()) return fail("Keine Internetverbindung. Ohne Netz kann ich keine Verbindungen suchen.");
+ (u.from?Promise.resolve({name:u.from}):myStation()).then(st=>{
+  if(!alive()) return;
+  let from=st&&(st.id||st.name), note="";
+  if(!from){ from=S.homeStop||"Zürich HB"; note=`Standort nicht freigegeben, Start ab ${from}`; }
+  u.fromName=st?stName(st.name):from;
+  step(1,note||("Start: "+u.fromName+(st&&st.dist?` (ca. ${Math.round(st.dist)} m)`:"")));
+  return getJSON(API.tp+"/connections?"+q({from,to:u.dest,date:u.date,time:u.time,limit:6}),15000).then(j=>{
+   if(!alive()) return;
+   const o=liveOpts(j,S.onbSel.abo);
+   if(!o.length) return fail(`Für «${u.dest}» habe ich keine Verbindung gefunden. Prüf die Schreibweise oder nenn einen Bahnhof, eine Haltestelle oder eine Adresse mit Ort.`);
+   const to=stName(j.to&&j.to.name)||u.dest; u.toName=to; if(j.from&&j.from.name) u.fromName=stName(j.from.name);
+   T.name="Nach "+to.replace(/^Zürich,\s*/,""); T.short=to.split(",").pop().trim(); T.opts=o; T.at=hhmm(new Date());
+   step(2,`${o.length} Verbindungen gefunden`);
+   setTimeout(()=>{ step(3); setTimeout(()=>{ if(!alive()) return; F.phase="opts"; render(); scrollEnd(); },slow?260:0); },slow?260:0);
+  });
+ }).catch(e=>fail("Der Fahrplan ist gerade nicht erreichbar ("+String((e&&e.message)||e)+"). Versuch es gleich nochmals."));
+}
+function toggleDemo(){ try{ if(REAL) localStorage.setItem("porta.demo","1"); else localStorage.removeItem("porta.demo"); }catch(e){} if(typeof location!=="undefined"&&location.reload) location.reload(); }
 V.flow=()=>{
  const F=S.flow; if(!F) return V.home();
  const u=F.u, T=TPL[u.key];
  const qa=(F.qa||[]).map(([q,a])=>`<div class="bub ai">${q}</div><div class="bub me">${a}</div>`).join("");
- const chipsU=`<div class="understood">${[dShort(u.date),u.people.length===1?"1 Person":u.people.length+" Personen",S.onbSel.abo,u.budget?"bis "+chf(u.budget):"",u.prio||"",u.time?"ab "+u.time:""].filter(Boolean).map(x=>`<span class="pill">${x}</span>`).join("")}</div>`;
+ const chipsU=`<div class="understood">${[u.fromName&&u.toName?esc(u.fromName)+" → "+esc(u.toName):"",dShort(u.date)+(u.key==="live"&&u.time?" · ab "+u.time:""),u.people.length===1?"1 Person":u.people.length+" Personen",S.onbSel.abo,u.budget?"bis "+chf(u.budget):"",u.prio||"",u.time&&u.key!=="live"?"ab "+u.time:""].filter(Boolean).map(x=>`<span class="pill">${x}</span>`).join("")}</div>`;
  let body="";
  if(F.phase==="ask") body=`<div class="bub ai reveal">Wohin genau? Schreib einfach den Ort, zum Beispiel «nach Luzern».<div class="row">${["nach Luzern","nach Bern","nach Basel"].map(q=>`<button class="btn sec sm" style="background:var(--fill)" onclick="startFlow('${q}')">${q.replace("nach ","")}</button>`).join("")}</div></div>`;
  else if(F.phase==="q"){ const Q=QUEST[F.qs[F.qi]];
   body=`<div class="bub ai reveal"><span class="qn">Frage ${F.qi+1} von ${F.qs.length}</span>${Q.q}<div class="answers">${Q.opts.map((o,i)=>`<button class="ans" onclick="answer('${F.qs[F.qi]}',${i})">${o[0]}</button>`).join("")}</div>
    <div class="field qf" id="qF"><input id="qIn" style="text-align:left" placeholder="Oder selbst schreiben …" onkeydown="if(event.key==='Enter')answerText()"><button class="btn tin sm" onclick="answerText()">OK</button></div>
    <button class="skip" onclick="answer('${F.qs[F.qi]}',-1)">Überspringen</button></div>`; }
+ else if(F.phase==="err") body=`<div class="bub ai reveal">${esc(F.err||"Keine Verbindung gefunden.")}<div class="row" style="margin-top:10px"><button class="btn sec sm" style="background:var(--fill)" onclick="S.flow.phase='think';S.flow.step=0;render();runThink()">Nochmals versuchen</button><button class="btn sec sm" style="background:var(--fill)" onclick="S.flow=null;tab('home')">Neuer Wunsch</button></div></div>`;
  else if(F.phase==="think") body=`<div class="bub ai"><div class="steps">${T.steps.concat(u.budget?["Budget bis "+chf(u.budget)+" berücksichtigt"]:[]).map((s,i)=>`<div class="${i<F.step?"ok":""}"><i></i>${s}</div>`).join("")}</div></div>`;
  else { const list=rankOpts(T,u), allOver=u.budget&&list.every(x=>x.pr>u.budget);
   body=`<div class="bub ai reveal">Das habe ich verstanden:${chipsU}${allOver?`<p class="sm13" style="margin:8px 0 0">Alle Optionen liegen über deinem Budget. Die günstigste steht zuerst.</p>`:""}</div>
   <div class="reveal" style="animation-delay:60ms">${list.map(({o,pr},k)=>{const over=u.budget&&pr>u.budget;return `<button class="opt ${k===0&&!over?"best":""}" onclick="chooseOpt('${o.id}')">
-   <span class="row"><span class="pill ${k===0&&!over?"g":""}">${k===0&&!over?ic("star",2):""}${k===0&&(u.prio||u.budget)&&!over?"Passt am besten":o.badge}</span>${over?`<span class="pill o">Über Budget</span>`:""}<span class="pr">${chf(pr)}</span></span>
+   <span class="row"><span class="pill ${k===0&&!over?"g":""}">${k===0&&!over?ic("star",2):""}${k===0&&(u.prio||u.budget)&&!over?"Passt am besten":o.badge}</span>${over?`<span class="pill o">Über Budget</span>`:""}<span class="pr">${u.key==="live"?"ca. ":""}${chf(pr)}</span></span>
    <span class="tt">${o.dep} → ${o.arr}</span>
    <span class="legs">${o.legs.map(l=>`<span>${ic(TYPE[l[0]].i,2)}${l[3].split(" · ")[0]}</span>`).join("")}</span>
-   <span class="meta"><span>${o.dur}</span><span>${o.tr} Umstiege</span><span>${o.co2} CO₂</span><span>${ic("shield",2).replace("<svg","<svg width='12' height='12' style='vertical-align:-1px'")} Ankunft garantiert</span></span>
+   <span class="meta"><span>${o.dur}</span><span>${o.tr} Umstiege</span><span>${o.co2} CO₂</span>${u.key==="live"?(o.delay?`<span style="color:var(--orange,#C25E00)">+${o.delay} Min.</span>`:`<span>pünktlich laut Fahrplan</span>`):`<span>${ic("shield",2).replace("<svg","<svg width='12' height='12' style='vertical-align:-1px'")} Ankunft garantiert</span>`}</span>
    <span class="sec sm13">${o.why}</span></button>`}).join("")}</div>
-  <p class="gf">${ic("bot",2).replace("<svg","<svg width='13' height='13' style='vertical-align:-2px'")} ${aiLabel()} · <button class="linkbtn" onclick="S.stack.push(S.screen);S.screen='settings';S.anim='push';render(true)">ändern</button><br>Keine gekauften Plätze: Die Reihenfolge richtet sich nur nach deinen Angaben. Preise wie direkt beim Anbieter, Beispielwerte.</p>
+  <p class="gf">${ic("bot",2).replace("<svg","<svg width='13' height='13' style='vertical-align:-2px'")} ${aiLabel()} · <button class="linkbtn" onclick="S.stack.push(S.screen);S.screen='settings';S.anim='push';render(true)">ändern</button><br>${u.key==="live"?`Verbindungen live aus dem Fahrplan (transport.opendata.ch), abgefragt um ${esc(T.at||"")}. Preise geschätzt nach Distanz und deinem Abo (${esc(S.onbSel.abo)}). Buchung ist simuliert.`:"Keine gekauften Plätze: Die Reihenfolge richtet sich nur nach deinen Angaben. Preise wie direkt beim Anbieter, Beispielwerte."}</p>
   <button class="btn sec" style="margin-top:10px" onclick="S.flow=null;tab('home')">Neuer Wunsch</button>`; }
  return {title:"Planen",back:true,html:`<div class="thread"><div class="bub me">${esc(u.text)}</div>${qa}${body}</div>`};
 };
@@ -1333,7 +1424,7 @@ function openCheckout(oid){
  <p class="sec sm13" style="margin:-6px 0 12px">${dLong(u.date)} · ${o.dep} → ${o.arr} · ${avatars(u.people)}</p>
  <div class="group">${o.legs.map(l=>`<div class="cell plain">${tico(l[0])}<span class="tx"><b style="font-size:15px">${legName(l,u)}</b><small>${l[1]} · ${l[3]} · ${l[4]}</small></span></div>`).join("")}</div>
  <div class="group" style="margin-top:10px">
-  <div class="cell plain"><span class="tx"><b>Billette und Leistungen</b><small>Gleicher Preis wie direkt beim Anbieter</small></span><span class="val num">${chf(pr)}</span></div>
+  <div class="cell plain"><span class="tx"><b>Billette und Leistungen</b><small>${u.key==="live"?"Geschätzt nach Distanz und Abo ("+esc(S.onbSel.abo)+")":"Gleicher Preis wie direkt beim Anbieter"}</small></span><span class="val num">${chf(pr)}</span></div>
   <div class="cell plain"><span class="tx"><b>porta-Servicegebühr</b><small>${T.daily?"Alltagsfahrten ohne Gebühr":"Einmal pro Reise, inkl. porta-Versprechen"}</small></span><span class="val num">${fee?chf(fee):"CHF 0"}</span></div>
   <div class="cell plain"><span class="tx"><b>Total</b></span><b class="num">${chf(pr+fee)}</b></div>
  </div>
@@ -1387,15 +1478,15 @@ V.trips=()=>{
    <span class="cd"><b>${until(next.start)}</b><small>Tage</small></span>
    <span class="in"><span class="sm12" style="opacity:.8;font-weight:600;text-transform:uppercase;letter-spacing:.05em">Nächste Reise</span><h3>${next.name}</h3>
    <span class="ln">${range(next)} · Abfahrt ${allItems(next)[0].t}</span>
-   <span class="row" style="margin-top:4px">${avatars(next.people)}<span class="pill" style="background:rgba(255,255,255,.18);color:#fff">${allItems(next).some(i=>i.status==="Offen")?"1 Buchung offen":"Alles bereit"}</span></span></span></button>`:`<div class="empty">Noch keine Reise geplant.</div>`}
+   <span class="row" style="margin-top:4px">${avatars(next.people)}<span class="pill" style="background:rgba(255,255,255,.18);color:#fff">${allItems(next).some(i=>i.status==="Offen")?"1 Buchung offen":"Alles bereit"}</span></span></span></button>`:REAL&&daily.length?"":`<div class="empty">Noch keine Reise geplant.${REAL?`<br><small class="sec">Schreib auf der Startseite, wohin du willst.</small>`:""}</div>`}
  ${up.length>1?`<div class="h2s">Geplant</div><div class="group">${up.slice(1).map(t=>`<button class="trow" onclick="openTrip('${t.id}')">${thumb(t)}<span class="tx"><b>${t.name}</b><small>${range(t)} · ${rel(t.start)}</small></span>${chev()}</button>`).join("")}</div>`:""}
  ${daily.length?`<div class="h2s">Alltag</div><div class="group">${daily.map(t=>`<button class="trow" onclick="openTrip('${t.id}')">${thumb(t)}<span class="tx"><b>${t.name}</b><small>${dShort(t.start)} · ${allItems(t)[0].t} · ${rel(t.start)}</small></span>${chev()}</button>`).join("")}</div>`:""}
- <div class="h2s">Aus deinem Kalender</div>
- <button class="calc" onclick="startFlow('Montag zur HSG')"><span class="d"><small>Mo</small>9</span><span><b>Vorlesung HSG, 12:15</b><br><span class="sec">Hinfahrt noch nicht geplant · los um 10:12</span></span><span class="pill g">Planen</span></button>
+ ${REAL?"":`<div class="h2s">Aus deinem Kalender</div>
+ <button class="calc" onclick="startFlow('Montag zur HSG')"><span class="d"><small>Mo</small>9</span><span><b>Vorlesung HSG, 12:15</b><br><span class="sec">Hinfahrt noch nicht geplant · los um 10:12</span></span><span class="pill g">Planen</span></button>`}
  <div class="h2s">Ideen für dich</div>
- <div class="ideas">${IDEAS.map(x=>`<button class="idea tilt" onclick="startFlow('${x.q}')"><span class="art">${scene(x.s)}</span><span class="shade"></span><span class="in"><span class="sm12" style="opacity:.85;font-weight:600;text-transform:uppercase;letter-spacing:.05em">${x.k}</span><b>${x.n}</b><span class="sm13" style="opacity:.9">${x.d}</span></span></button>`).join("")}</div>
- <div class="h2s">Frühere Reisen</div>
- <div class="group">${PAST.map(p=>`<div class="cell plain"><span class="tx"><b>${p.n}</b><small>${p.d}</small></span><button class="btn tin sm" onclick="startFlow('${p.q}')">Nochmals</button></div>`).join("")}</div>`};
+ <div class="ideas">${IDEAS.map(x=>`<button class="idea tilt" onclick="startFlow('${REAL?"nach "+x.n:x.q}')"><span class="art">${scene(x.s)}</span><span class="shade"></span><span class="in"><span class="sm12" style="opacity:.85;font-weight:600;text-transform:uppercase;letter-spacing:.05em">${x.k}</span><b>${x.n}</b><span class="sm13" style="opacity:.9">${x.d}</span></span></button>`).join("")}</div>
+ ${REAL?"":`<div class="h2s">Frühere Reisen</div>
+ <div class="group">${PAST.map(p=>`<div class="cell plain"><span class="tx"><b>${p.n}</b><small>${p.d}</small></span><button class="btn tin sm" onclick="startFlow('${p.q}')">Nochmals</button></div>`).join("")}</div>`}`};
 };
 function openTrip(id){ S.trip=id; S.tripTab="plan"; go("trip"); }
 V.trip=()=>{
@@ -1952,12 +2043,13 @@ V.sources=()=>{
   ${row("Uber und Taxi","Keine offenen Daten. Echte Buchung braucht Partnerverträge.",`<span class="val">Beispiel</span>`)}
   ${row("Preise","ÖV-Tarife und Sharing-Tarife sind geschätzt.",`<span class="val">Schätzung</span>`)}
   ${row("Buchung und Zahlung","Simuliert. Braucht TOMP-API bzw. Verträge mit Anbietern und SBB.",`<span class="val">Simulation</span>`)}
-  ${row("Reisen, Familie, Assistent","Beispieldaten für die Demo",`<span class="val">Beispiel</span>`)}
-  ${row("Standort","Fest: Zürich Wiedikon (Kartenausschnitt ca. 0,8 km)",`<span class="val">Fest</span>`)}</div>
+  ${REAL?row("Suche und Verbindungen","Jedes Ziel, echte Fahrplandaten ab deinem Standort",`<span class="val">Live</span>`)+row("Familie, Gruppen, Assistent","Beispieldaten für die Demo",`<span class="val">Beispiel</span>`)+row("Standort","Beim Planen per GPS (nächste Haltestelle). Die Karte zeigt weiterhin Zürich Wiedikon.",`<span class="val">GPS</span>`)
+  :row("Reisen, Familie, Assistent","Beispieldaten für die Demo",`<span class="val">Beispiel</span>`)+row("Standort","Fest: Zürich Wiedikon (Kartenausschnitt ca. 0,8 km)",`<span class="val">Fest</span>`)}</div>
  <div class="gh">Auf diesem Gerät gespeichert</div><div class="group">
   ${row("Reisen, Billette, Einstellungen, Punkte",S.restored?"Beim Start wiederhergestellt":"Wird bei jeder Änderung gespeichert, nur lokal",`<span class="val">lokal</span>`)}</div>
  <div style="height:12px"></div>
  ${canFetch()?`<button class="btn tin" onclick="liveRefresh()">Live-Daten jetzt aktualisieren</button><div style="height:8px"></div>`:""}
+ ${typeof PORTA_PWA!=="undefined"&&PORTA_PWA?`<button class="btn sec" onclick="toggleDemo()">${REAL?"Demo-Daten für die Präsentation zeigen":"Zurück zum Echt-Modus"}</button><p class="gf" style="margin:4px 4px 10px">${REAL?"Echt-Modus: heutiges Datum, dein Standort, nur deine eigenen Reisen.":"Demo-Modus: Beispielreisen und Prototyp-Datum 8. November."} Beide Stände bleiben getrennt gespeichert.</p>`:""}
  <button class="btn sec" style="color:var(--red)" onclick="sheet(\`<h3>Gespeicherte Daten löschen?</h3><p class='sec'>Reisen, Billette und Einstellungen auf diesem Gerät gehen auf den Demo-Stand zurück.</p><div style='display:flex;flex-direction:column;gap:8px;margin-top:14px'><button class='btn' style='background:var(--red);color:#fff' onclick='resetState()'>Löschen und neu laden</button><button class='btn sec' onclick='closeSheet()'>Abbrechen</button></div>\`)">Gespeicherte Daten löschen</button>`};
 };
 V.family=()=>({title:"Mitglieder",back:true,html:`<div class="lt"><small>Familie</small>Mitglieder & Rechte</div>
@@ -2182,7 +2274,7 @@ function jumpF(f){
 }
 function side(){
  const cur=f=>{const [k,sub]=f.split(":"); return k===S.screen&&(!sub||S.acct===sub)};
- return `<div class="sm13 sec" style="text-transform:uppercase;letter-spacing:.04em;font-weight:600">porta · Prototyp v25 · Als Web-App aufs iPhone</div>
+ return `<div class="sm13 sec" style="text-transform:uppercase;letter-spacing:.04em;font-weight:600">porta · Prototyp v26 · Echte Suche in der Web-App</div>
  <h2>Sag, wohin du willst. porta bringt dich an.</h2>
  <p>Klick dich im Gerät durch oder spring direkt zu einem Bereich. Alles ist bedienbar: Buchen, Ergänzen, Gruppen, Punkte, Stornieren.</p>
  <div class="feat">${FEATS.map(f=>`<button aria-current="${cur(f[0])}" onclick="jumpF('${f[0]}')"><span class="ico">${ic(f[3],2)}</span><span><b>${f[1]}</b><small>${f[2]}</small></span></button>`).join("")}</div>
