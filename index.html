@@ -735,7 +735,7 @@ html.pwa.pdk body{background:#030605}
 <body>
 <div class="wrap">
  <div class="top">
-  <div><div class="brand"><span class="mk"></span>porta</div><p>Von Tür zu Tür. Prototyp v28 · Durchgehende Buchung in der Web-App</p></div>
+  <div><div class="brand"><span class="mk"></span>porta</div><p>Von Tür zu Tür. Prototyp v29 · Karte am eigenen Standort</p></div>
   <div class="ctrls">
       <div class="seg-top" role="group" aria-label="Darstellung"><button id="tLight" onclick="S.theme='light';render()">Hell</button><button id="tDark" onclick="S.theme='dark';render()">Dunkel</button><button id="tBig" onclick="S.big=!S.big;render()" aria-label="Grössere Schrift">Aa+</button></div>
   </div>
@@ -1198,7 +1198,7 @@ const S={dev:"phone",tab:"home",screen:"home",stack:[],anim:null,trip:"zer",trip
  trips:REAL?[]:JSON.parse(JSON.stringify(SEED_TRIPS)),flow:null,mapTrip:"zer",mapSel:"z2",mapDraw:true,
  acct:"me",perms:{c:2,l:2,m:0,n:0},mapApp:"apple",theme:"light",big:false,reduce:false,
  live:"ok",onb:0,onbSel:{abo:"Halbtax",who:"Familie",maps:"apple"},
- points:3240,redeemed:[],history:[["Zermatt-Wochenende gebucht","+830"],["Zug statt Flug nach Paris","+340"],["Lena eingeladen","+500"]],
+ points:REAL?0:3240,redeemed:[],history:REAL?[]:[["Zermatt-Wochenende gebucht","+830"],["Zug statt Flug nach Paris","+340"],["Lena eingeladen","+500"]],
  groups:[{id:"g1",name:"Skiweekend Laax",type:"Skiweekend",trip:"",share:true,members:[{n:"Jonas",c:"+41 79 000 00 01",st:"Dabei"},{n:"Sara",c:"sara.meier@example.ch",st:"Dabei"},{n:"Tim",c:"+41 79 000 00 02",st:"Eingeladen"}]}],
  group:null,draft:null,segs:{},ai:{mode:"confirm",confirm:"overview",q:"normal",limit:100,rebook:true},mapView:"near",nearF:"all",nearSel:null,ride:null,rides:[],route:{from:"Mein Standort",to:"",mode:"all"},pan:{x:0,y:0,z:1},rideReq:null,swap:null,splash:true,chat:[{a:"ai",t:"Hallo Cedric. Ich helfe bei Fragen zu deinen Reisen, Tickets und Änderungen. Für eine neue Reise schreib einfach auf der Startseite, wohin du willst."}],
  notif:{delay:true,track:true,offers:false},prefs:{seat:"Fenster, zusammen",step:true},faceid:true,privacy:{reco:true,loc:true,analytics:false},
@@ -1631,7 +1631,7 @@ V.trips=()=>{
  ${REAL?"":`<div class="h2s">Aus deinem Kalender</div>
  <button class="calc" onclick="startFlow('Montag zur HSG')"><span class="d"><small>Mo</small>9</span><span><b>Vorlesung HSG, 12:15</b><br><span class="sec">Hinfahrt noch nicht geplant · los um 10:12</span></span><span class="pill g">Planen</span></button>`}
  <div class="h2s">Ideen für dich</div>
- <div class="ideas">${IDEAS.map(x=>`<button class="idea tilt" onclick="startFlow('${REAL?"nach "+x.n:x.q}')"><span class="art">${scene(x.s)}</span><span class="shade"></span><span class="in"><span class="sm12" style="opacity:.85;font-weight:600;text-transform:uppercase;letter-spacing:.05em">${x.k}</span><b>${x.n}</b><span class="sm13" style="opacity:.9">${x.d}</span></span></button>`).join("")}</div>
+ <div class="ideas">${IDEAS.map(x=>`<button class="idea tilt" onclick="startFlow('${REAL?"nach "+x.n:x.q}')"><span class="art">${scene(x.s)}</span><span class="shade"></span><span class="in"><span class="sm12" style="opacity:.85;font-weight:600;text-transform:uppercase;letter-spacing:.05em">${REAL&&x.n==="Lissabon"?"Fernweh":x.k}</span><b>${x.n}</b><span class="sm13" style="opacity:.9">${REAL?"Echte Verbindungen ansehen":x.d}</span></span></button>`).join("")}</div>
  ${REAL?"":`<div class="h2s">Frühere Reisen</div>
  <div class="group">${PAST.map(p=>`<div class="cell plain"><span class="tx"><b>${p.n}</b><small>${p.d}</small></span><button class="btn tin sm" onclick="startFlow('${p.q}')">Nochmals</button></div>`).join("")}</div>`}`};
 };
@@ -1880,7 +1880,7 @@ const ME=[47.3722,8.5208];   // v16: Kartenmitte an Schmiede Wiedikon und Bahnho
 const PLACES=[["Zürich HB",47.3779,8.5403,["hb","hauptbahnhof","zürich hb","zuerich hb","zurich hb"]],["Bellevue",47.3667,8.5450,["bellevue"]],["ETH Zentrum",47.3763,8.5480,["eth","polyterrasse"]],["Letzigrund",47.3828,8.5040,["letzigrund","stadion letzigrund"]],["Hallenstadion",47.4114,8.5519,["hallenstadion","oerlikon"]],["Flughafen Zürich",47.4502,8.5620,["flughafen","airport","zrh","kloten"]],["Seefeld",47.3570,8.5550,["seefeld","tiefenbrunnen"]],["Bahnhof Wiedikon",47.3713,8.5236,["wiedikon","bahnhof wiedikon"]]];
 function findPlace(raw){ const t=String(raw||"").toLowerCase().trim(); if(!t) return null; return PLACES.find(p=>p[3].some(a=>t.includes(a))||t.includes(p[0].toLowerCase()))||null; }
 const kmTo=p=>{ const R=6371,r=x=>x*Math.PI/180,a=Math.sin(r(p[1]-ME[0])/2)**2+Math.cos(r(ME[0]))*Math.cos(r(p[1]))*Math.sin(r(p[2]-ME[1])/2)**2; return 2*R*Math.asin(Math.sqrt(a)); };
-const placePx=p=>[180+(p[2]-ME[1])*32500,180-(p[1]-ME[0])*47800];
+const placePx=p=>[180+(p[2]-ME[1])*32500,180-(p[1]-ME[0])*(REAL?32500/Math.cos(ME[0]*Math.PI/180):47800)];   // v29: Echt-Modus passend zu den Mercator-Kacheln an jedem Ort
 const ROUTE_M=[["all","Alle"],["uber","Uber"],["taxi","Taxi"],["scooter","E-Scooter"],["bike","Velo"],["pt","ÖV"]];
 function routeOpts(p){
  const d=kmTo(p)*1.3, o=[];
@@ -1901,6 +1901,7 @@ function ptNext(){ const now=Date.now()/1000+180; return LIVE.conn.list.find(c=>
 // Ziel: feste Orte zuerst (schnell, offline), sonst Live-Ortssuche
 const destPlace=()=>String(S.route.to||"").trim()?(S.route.dest||findPlace(S.route.to)):null;
 function routeGo(){ const f=$("rFrom"), t=$("rTo"); if(f) S.route.from=f.value||"Mein Standort"; if(t) S.route.to=t.value; S.route.dest=null; S.nearSel=null; S.mapDraw=true;
+ if(REAL){ const to=String(S.route.to||"").trim(), fr=String(S.route.from||"").trim(); if(!to){ shakeField("rToF","Wohin?"); return; } S.route.to=""; startFlow((/^mein standort$/i.test(fr)||!fr?"":"von "+fr+" ")+"nach "+to); return; }
  const raw=String(S.route.to||"").trim(); if(!raw){ render(); return; }
  const p=findPlace(raw); if(p){ S.route.dest=p; render(); loadConn(p); return; }
  if(!canFetch()){ shakeField("rToF","Ort nicht gefunden, z. B. Zürich HB"); return; }
@@ -1973,29 +1974,30 @@ function bindPan(){
 let zoomT=null;
 function zoomMapLive(f,cx,cy,apply){ const z0=S.pan.z, z=Math.min(3,Math.max(1,z0*f)); S.pan.x=cx-(cx-S.pan.x)*z/z0; S.pan.y=cy-(cy-S.pan.y)*z/z0; S.pan.z=z; clampPan(); apply(); clearTimeout(zoomT); zoomT=setTimeout(()=>render(),160); }
 function nearView(){
+ if(REAL&&GEO.st==="idle"){ GEO.st="wait"; setTimeout(()=>locateMe(),0); }
  const f=S.nearF, list=NEAR.filter(v=>f==="all"||v.type===f), sel=NEAR.find(v=>v.id===S.nearSel);
  const pin=v=>{ const on=sel&&sel.id===v.id, st=v.type==="pt"; const icn=st?TYPE[v.mode].i:TYPE[v.type==="taxi"?"taxi":v.type].i;
   return `<g class="pin" transform="translate(${v.x} ${v.y}) scale(${(1/S.pan.z).toFixed(3)}) translate(${-v.x} ${-v.y})" onclick="if(window.__dragged)return;S.nearSel='${v.id}';render()" role="button" aria-label="${v.prov} ${st?"Haltestelle":TYPE[v.type].l}"><circle cx="${v.x}" cy="${v.y}" r="18" fill="transparent"/>${st?`<rect x="${v.x-11}" y="${v.y-11}" width="22" height="22" rx="7" fill="${on?"#1DB45E":"#fff"}" stroke="${on?"#fff":"#1C1C1E"}" stroke-width="1.5"/>`:`<circle cx="${v.x}" cy="${v.y}" r="${on?13:10.5}" fill="${on?"#1DB45E":"#1C1C1E"}" stroke="#fff" stroke-width="2"/>`}<svg x="${v.x-7}" y="${v.y-7}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${st&&!on?"#1C1C1E":"#fff"}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${P[icn]}"/></svg></g>`; };
  const card=!sel?"":sel.type==="pt"?`<div class="card nearcard"><div class="row" style="justify-content:flex-start;gap:12px"><span class="ico lg">${ic(TYPE[sel.mode].i,2)}</span><span style="flex:1"><b>${sel.prov}</b><br><span class="sec sm13">Haltestelle · ${distM(sel)} m · ${Math.max(1,Math.round(distM(sel)/80))} Min. zu Fuss · ${sel.live?`Abfahrten live, ${hhmm(LIVE.dep.at)}`:"Abfahrten Beispiel"}</span></span></div>
    <div class="group" style="background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none">${sel.dep.map(([l,d,t])=>`<div class="cell plain" style="padding:8px 2px"><span class="pill">${l}</span><span class="tx"><b style="font-size:15px">${d}</b></span><span class="val num">${t}</span></div>`).join("")}</div>
-   <button class="btn tin sm" onclick="startFlow('Von ${sel.prov} nach Zürich HB')">Von hier planen</button></div>`
+   <button class="btn tin sm" onclick="${REAL?`S.route.from='${String(sel.full||sel.prov).replace(/['"\\]/g,"")}';S.nearSel=null;render();setTimeout(()=>{const t=$('rTo');if(t)t.focus()},50)`:`startFlow('Von ${sel.prov} nach Zürich HB')`}">Von hier planen</button></div>`
   :`<div class="card nearcard"><div class="row" style="justify-content:flex-start;gap:12px"><span class="ico lg mono">${sel.prov.slice(0,3).toUpperCase()}</span><span style="flex:1"><b>${sel.prov} · ${TYPE[sel.type].l}</b><br><span class="sec sm13">${sel.type==="taxi"?`Abholung in ca. ${sel.eta} Min.`:`${distM(sel)} m entfernt · ${Math.max(1,Math.round(distM(sel)/80))} Min. zu Fuss`}${sel.bat?` · Akku ${sel.bat} %`:""}</span></span></div>
    <span class="sm13">${sel.price}${sel.live?` · <span class="livepill">live</span>${sel.n>1?` · ${sel.n} verfügbar`:""}${sel.addr?`<br><span class="sec">${esc(sel.addr)}</span>`:""}`:sel.type==="taxi"?" · Beispiel":""}</span>
    <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn pri sm" onclick="startRide('${sel.id}')" ${S.ride?"disabled style='opacity:.45'":""}>${sel.type==="taxi"?"Mit porta bestellen":sel.type==="car"?"Mit porta reservieren":"Mit porta entsperren"}</button><button class="btn sec sm" style="background:var(--fill)" onclick="S.nearSel=null;render()">Schliessen</button></div>
    <p class="gf" style="margin:0">${S.ride?"Du hast schon eine laufende Fahrt.":"Buchung und Zahlung laufen über dein porta-Konto, ohne Anbieter-Apps. Im Prototyp simuliert."}</p></div>`;
  const count=k=>NEAR.filter(v=>k==="all"||v.type===k).length;
  const routed=!!destPlace(), dp=destPlace();
- return `${S.ride?rideCard():""}${routePanel()}${routed?"":`<div class="chips" style="margin-bottom:12px">${NEAR_F.map(([k,l])=>`<button class="chip" aria-pressed="${f===k}" onclick="S.nearF='${k}';S.nearSel=null;render()">${l} <span class="sec" style="font-size:12px">${count(k)}</span></button>`).join("")}</div>`}
- <div class="amap near ${sel?"has-card":""}"><div class="pan" id="pan" style="transform:translate(${S.pan.x}px,${S.pan.y}px) scale(${S.pan.z})"><img src="${IMG.near}" alt="Karte rund um Zürich Wiedikon" draggable="false"><svg class="ov" viewBox="0 0 360 360">
+ return `${S.ride?rideCard():""}${routePanel()}${routed?"":`<div class="chips" style="margin-bottom:12px">${NEAR_F.filter(([k])=>!(REAL&&k==="taxi")).map(([k,l])=>`<button class="chip" aria-pressed="${f===k}" onclick="S.nearF='${k}';S.nearSel=null;render()">${l} <span class="sec" style="font-size:12px">${count(k)}</span></button>`).join("")}</div>`}
+ <div class="amap near ${sel?"has-card":""}"><div class="pan" id="pan" style="transform:translate(${S.pan.x}px,${S.pan.y}px) scale(${S.pan.z})">${REAL?osmTiles():`<img src="${IMG.near}" alt="Karte rund um Zürich Wiedikon" draggable="false">`}<svg class="ov" viewBox="0 0 360 360">
   ${routeSVG()}
   <circle cx="180" cy="180" r="${44/S.pan.z}" fill="rgba(10,132,255,.10)"/><circle class="me" cx="180" cy="180" r="${8/S.pan.z}" fill="#0A84FF" stroke="#fff" stroke-width="${3/S.pan.z}"/>
   ${list.map(pin).join("")}</svg></div>
-  <div class="ctl"><button aria-label="Mein Standort" onclick="S.nearSel=null;S.pan={x:0,y:0,z:1};render()">${ic("send",2)}</button><button aria-label="Hineinzoomen" onclick="zoomMap(1.4)">+</button><button aria-label="Herauszoomen" onclick="zoomMap(1/1.4)">−</button></div>
-  <span class="zoomtag" style="pointer-events:none">${ic("pin",2.2).replace("<svg","<svg width='11' height='11' style='vertical-align:-1px'")} Zürich Wiedikon</span>
-  <span class="attr">Karten: Apple · ${vehTag()}</span>${routed&&!card?`<span class="desttag">${ic("pin",2.2)}${esc(dp[0])} · ${kmTo(dp).toFixed(1).replace(".",",")} km</span>`:""}${card}</div>
+  <div class="ctl"><button aria-label="Mein Standort" onclick="S.nearSel=null;S.pan={x:0,y:0,z:1};${REAL?"locateMe(true);":""}render()">${ic("send",2)}</button><button aria-label="Hineinzoomen" onclick="zoomMap(1.4)">+</button><button aria-label="Herauszoomen" onclick="zoomMap(1/1.4)">−</button></div>
+  <span class="zoomtag" style="pointer-events:none">${ic("pin",2.2).replace("<svg","<svg width='11' height='11' style='vertical-align:-1px'")} ${REAL?esc(geoTag()):"Zürich Wiedikon"}</span>
+  <span class="attr">${REAL?"© OpenStreetMap-Mitwirkende":"Karten: Apple"} · ${vehTag()}</span>${routed&&!card?`<span class="desttag">${ic("pin",2.2)}${esc(dp[0])} · ${kmTo(dp).toFixed(1).replace(".",",")} km</span>`:""}${card}</div>
  ${routed?routeList()+`<button class="btn sec" style="margin-top:4px" onclick="S.route.to='';S.route.dest=null;S.route.mode='all';render()">Ziel entfernen</button>`:`<div class="gh">Am nächsten</div>`}
- <div class="group" ${routed?'hidden':''}>${list.filter(v=>v.type!=="pt").sort((a,b)=>distM(a)-distM(b)).slice(0,4).map(v=>`<button class="cell" onclick="S.nearSel='${v.id}';render()"><span class="ico">${ic(TYPE[v.type].i,2)}</span><span class="tx"><b>${v.prov}</b><small>${TYPE[v.type].l} · ${v.type==="taxi"?`in ca. ${v.eta} Min. da`:`${distM(v)} m`}${v.bat?` · Akku ${v.bat} %`:""}</small></span>${chev()}</button>`).join("")||`<div class="empty">Keine Fahrzeuge in der Nähe.</div>`}</div>
- <p class="gf">${LIVE.veh.st==="ok"?`Sharing-Fahrzeuge live von sharedmobility.ch (${LIVE.veh.n} im Umkreis von 450 m, Stand ${hhmm(LIVE.veh.at)}).`:LIVE.veh.st==="loading"?"Sharing-Fahrzeuge werden live geladen …":`Sharing-Fahrzeuge: Beispieldaten${LIVE.veh.st==="err"?", weil Live-Abrufe hier gesperrt oder offline sind (die claude.ai-Vorschau sperrt externe Daten; als Datei im Browser oder auf eigener Domain laufen sie live)":""}.`} ${LIVE.dep.st==="ok"?`Abfahrten live von transport.opendata.ch, Stand ${hhmm(LIVE.dep.at)}.`:"Abfahrten: Beispiel."} Uber und Taxi: Beispiel, dafür gibt es keine offenen Daten. Tarife sind Schätzungen.</p>
+ <div class="group" ${routed?'hidden':''}>${list.filter(v=>v.type!=="pt").filter((v,k,a)=>a.findIndex(w=>w.prov===v.prov&&w.type===v.type&&w.x===v.x&&w.y===v.y)===k).sort((a,b)=>distM(a)-distM(b)).slice(0,4).map(v=>`<button class="cell" onclick="S.nearSel='${v.id}';render()"><span class="ico">${ic(TYPE[v.type].i,2)}</span><span class="tx"><b>${v.prov}</b><small>${TYPE[v.type].l} · ${v.type==="taxi"?`in ca. ${v.eta} Min. da`:`${distM(v)} m`}${v.bat?` · Akku ${v.bat} %`:""}</small></span>${chev()}</button>`).join("")||`<div class="empty">${REAL&&(GEO.st==="loading"||GEO.st==="wait"||LIVE.veh.st==="loading")?"Suche Fahrzeuge um deinen Standort …":"Keine Fahrzeuge in der Nähe."}</div>`}</div>
+ <p class="gf">${REAL?nearFoot():""}</p><p class="gf" ${REAL?"hidden":""}>${LIVE.veh.st==="ok"?`Sharing-Fahrzeuge live von sharedmobility.ch (${LIVE.veh.n} im Umkreis von 450 m, Stand ${hhmm(LIVE.veh.at)}).`:LIVE.veh.st==="loading"?"Sharing-Fahrzeuge werden live geladen …":`Sharing-Fahrzeuge: Beispieldaten${LIVE.veh.st==="err"?", weil Live-Abrufe hier gesperrt oder offline sind (die claude.ai-Vorschau sperrt externe Daten; als Datei im Browser oder auf eigener Domain laufen sie live)":""}.`} ${LIVE.dep.st==="ok"?`Abfahrten live von transport.opendata.ch, Stand ${hhmm(LIVE.dep.at)}.`:"Abfahrten: Beispiel."} Uber und Taxi: Beispiel, dafür gibt es keine offenen Daten. Tarife sind Schätzungen.</p>
  ${LIVE.veh.st!=="loading"&&canFetch()?`<button class="btn sec sm" style="margin:0 auto 14px;display:flex" onclick="liveRefresh()">${ic("send",2)}Live-Daten aktualisieren</button>`:""}`;
 }
 /* =================== v16: Live-Daten laden =================== */
@@ -2004,10 +2006,10 @@ const vehTag=()=>LIVE.veh.st==="ok"?`Fahrzeuge live ${hhmm(LIVE.veh.at)}`:LIVE.v
 const livePx=(lat,lon)=>placePx(["",lat,lon]);
 function applyNear(){
  // Live-Fahrzeuge ersetzen die Beispiel-Scooter/Velos/Autos; Uber/Taxi bleiben Beispiel (keine offenen Daten)
- const veh=LIVE.veh.st==="ok"?LIVE.veh.list:NEAR_SAMPLE.filter(v=>v.type!=="pt"&&v.type!=="taxi");
- const taxis=NEAR_SAMPLE.filter(v=>v.type==="taxi");
+ const veh=LIVE.veh.st==="ok"?LIVE.veh.list:REAL?[]:NEAR_SAMPLE.filter(v=>v.type!=="pt"&&v.type!=="taxi");
+ const taxis=REAL?[]:NEAR_SAMPLE.filter(v=>v.type==="taxi");
  const pts=NEAR_SAMPLE.filter(v=>v.type==="pt").filter(v=>LIVE.dep.st!=="ok"||LIVE.dep.boards[v.prov]).map(v=>LIVE.dep.st==="ok"?Object.assign({},v,{dep:LIVE.dep.boards[v.prov],live:true}):v);
- NEAR.length=0; veh.concat(taxis,pts).forEach(v=>NEAR.push(v));
+ NEAR.length=0; veh.concat(taxis,REAL?(LIVE.stops||[]):pts).forEach(v=>NEAR.push(v));
  if(S.nearSel&&!NEAR.find(v=>v.id===S.nearSel)) S.nearSel=null;
 }
 function loadVehicles(){ if(!canFetch()) return; LIVE.veh=Object.assign({},LIVE.veh,{st:"loading"});
@@ -2020,8 +2022,46 @@ function loadBoards(){ if(!canFetch()) return; LIVE.dep=Object.assign({},LIVE.de
   e=>{ LIVE.dep={st:"err",at:new Date(),boards:{},err:String(e.message||e)}; applyNear(); if(S.screen==="map") render(); });
 }
 let liveTimer=null;
-function liveInit(){ if(!canFetch()) return; loadVehicles(); loadBoards(); if(typeof setInterval==="function"&&!liveTimer) liveTimer=setInterval(()=>{ if(S.screen==="map"&&S.mapView==="near"&&!(typeof document!=="undefined"&&document.hidden)) liveRefresh(true); },90000); }
-function liveRefresh(quiet){ loadVehicles(); loadBoards(); const p=destPlace(); if(p) loadConn(p); if(!quiet){ render(); toast("Aktualisiere Live-Daten …"); } }
+function liveInit(){ if(!canFetch()) return; if(REAL) applyNear(); else { loadVehicles(); loadBoards(); } if(typeof setInterval==="function"&&!liveTimer) liveTimer=setInterval(()=>{ if(S.screen==="map"&&S.mapView==="near"&&!(typeof document!=="undefined"&&document.hidden)) liveRefresh(true); },90000); }
+function liveRefresh(quiet){ loadVehicles(); if(REAL) loadStops(); else loadBoards(); const p=destPlace(); if(p) loadConn(p); if(!quiet){ render(); toast("Aktualisiere Live-Daten …"); } }
+/* ===== v29: Karte «In der Nähe» im Echt-Modus: eigener Standort (GPS), Kartenkacheln OpenStreetMap,
+   Fahrzeuge (sharedmobility.ch) und die 3 nächsten Haltestellen mit Abfahrten (transport.opendata.ch) rund um dich.
+   Projektion: dieselbe lineare wie bisher (placePx, 32500 px/° Länge) → Kacheln Zoom 16, skaliert mit K. Ohne GPS: Zürich HB. */
+const GEO={st:"idle",at:0,acc:0,err:""};
+if(REAL){ ME[0]=47.3779; ME[1]=8.5403; }
+const TILE_K=32500/(256*65536/360);   // ≈ 0.697: Zoom-16-Kachel in Kartenpunkten
+function tileGrid(lat,lon){ // rein: welche Kacheln, wo (in Kartenpunkten 0…360)
+ const n=65536, wx=(lon+180)/360*n*256, r=lat*Math.PI/180, wy=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n*256, sz=256*TILE_K, out=[];
+ const x0=Math.floor((wx-180/TILE_K)/256), x1=Math.floor((wx+180/TILE_K)/256), y0=Math.floor((wy-180/TILE_K)/256), y1=Math.floor((wy+180/TILE_K)/256);
+ for(let ty=y0;ty<=y1;ty++) for(let tx=x0;tx<=x1;tx++) out.push({tx,ty,x:180+(tx*256-wx)*TILE_K,y:180+(ty*256-wy)*TILE_K,sz});
+ return out;
+}
+function osmTiles(){ const pc=v=>(v/360*100).toFixed(3)+"%";
+ return `<div style="position:relative;width:100%;aspect-ratio:1/1;overflow:hidden;background:#F2EFE9">${tileGrid(ME[0],ME[1]).map(t=>`<img src="https://tile.openstreetmap.org/16/${t.tx}/${t.ty}.png" alt="" draggable="false" loading="eager" referrerpolicy="strict-origin-when-cross-origin" style="filter:saturate(.45) brightness(1.04);position:absolute;left:${pc(t.x)};top:${pc(t.y)};width:${pc(t.sz+0.6)};height:${pc(t.sz+0.6)};max-width:none">`).join("")}</div>`; }
+const geoTag=()=>GEO.st==="ok"?"Dein Standort"+(LIVE.stops&&LIVE.stops[0]?" · bei "+LIVE.stops[0].prov:""):GEO.st==="loading"||GEO.st==="wait"?"Standort wird gesucht …":"Standort nicht freigegeben · Zürich HB";
+function locateMe(force){
+ const g=typeof navigator!=="undefined"&&navigator.geolocation;
+ const done=()=>{ if(typeof render==="function"&&S.screen==="map") render(); loadVehicles(); loadStops(); };
+ if(!g){ GEO.st="denied"; GEO.err="kein GPS"; done(); return; }
+ if(GEO.st==="loading"||(!force&&GEO.st==="ok"&&Date.now()-GEO.at<120000)) return;
+ GEO.st="loading"; if(S.screen==="map") render();
+ g.getCurrentPosition(p=>{ ME[0]=p.coords.latitude; ME[1]=p.coords.longitude; GEO.st="ok"; GEO.at=Date.now(); GEO.acc=p.coords.accuracy||0; S.pan={x:0,y:0,z:1}; done(); },
+  e=>{ GEO.st="denied"; GEO.err=String((e&&e.message)||e); done(); },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+}
+// die 3 nächsten Haltestellen mit Abfahrten
+function loadStops(){ if(!canFetch()) return; LIVE.dep=Object.assign({},LIVE.dep,{st:"loading"});
+ getJSON(API.tp+"/locations?"+q({x:ME[0],y:ME[1],type:"station"}),10000).then(j=>{
+  const st=((j&&j.stations)||[]).filter(s=>s&&s.id&&s.coordinate&&s.coordinate.x!=null).slice(0,3);
+  return Promise.all(st.map(s=>getJSON(API.tp+"/stationboard?"+q({id:s.id,limit:6}),10000).then(b=>({s,b}),()=>({s,b:null})))).then(r=>{
+   LIVE.stops=r.map(({s,b},k)=>{ const [x,y]=placePx(["",s.coordinate.x,s.coordinate.y]), cats=((b&&b.stationboard)||[]).map(d=>ptCat(d.category));
+    return {id:"ls"+k,type:"pt",mode:cats.includes("train")?"train":"bus",prov:stShort(s.name),full:s.name,x:Math.round(Math.max(14,Math.min(346,x))),y:Math.round(Math.max(14,Math.min(346,y))),dep:b?mapBoard(b):[],live:!!b}; });
+   LIVE.dep={st:LIVE.stops.length?"ok":"err",at:new Date(),boards:{},err:""}; applyNear(); if(S.screen==="map") render(); });
+ }).catch(e=>{ LIVE.dep={st:"err",at:new Date(),boards:{},err:String((e&&e.message)||e)}; applyNear(); if(S.screen==="map") render(); });
+}
+function nearFoot(){ return `${GEO.st==="ok"?`Kartenmitte ist dein Standort (GPS, genau auf ca. ${Math.round(GEO.acc)} m).`:GEO.st==="denied"?"Standort nicht freigegeben, darum Zürich HB. Freigeben in den iPhone-Einstellungen unter Datenschutz → Ortungsdienste.":"Standort wird gesucht …"}
+ ${LIVE.veh.st==="ok"?`Velos, E-Scooter und Carsharing live von sharedmobility.ch (${LIVE.veh.n} im Umkreis von 450 m, Stand ${hhmm(LIVE.veh.at)}).`:LIVE.veh.st==="err"?"Sharing-Daten gerade nicht erreichbar.":""}
+ ${LIVE.dep.st==="ok"?`Haltestellen und Abfahrten live von transport.opendata.ch, Stand ${hhmm(LIVE.dep.at)}.`:LIVE.dep.st==="err"?"Abfahrten gerade nicht erreichbar.":""}
+ Taxis zeigt die Karte nicht, dafür gibt es keine offenen Positionsdaten; im Vergleich steht das Taxi als Schätzung. Karte © OpenStreetMap-Mitwirkende.`; }
 /* =================== Fahrten direkt in porta: E-Scooter, Velo, Taxi und Uber, Carsharing =================== */
 const RATE={Lime:[1,.35],Voi:[1,.32],Bird:[1,.36],PubliBike:[0,.15],Mobility:[0,2.8/60]};
 // v16: Live-Anbieter (Dott, Bolt, carvelo …) haben keinen offenen Tarif → Schätzung nach Fahrzeugtyp
@@ -2161,7 +2201,7 @@ V.account=()=>{
  const me=`
  <div class="group"><button class="cell" onclick="go('settings')"><span class="av lg" style="background:#1C1C1E">C</span><span class="tx"><b style="font-size:19px;font-weight:600">Cedric</b><small>Hauptkonto · Familie</small></span>${chev()}</button></div>
  <div style="height:12px"></div>
- <div class="abo"><span class="row"><span>Dein Abo</span><span>gültig bis 03/2027</span></span><b style="font:700 22px var(--sysd)">${S.onbSel.abo==="Keins"?"Kein Abo":S.onbSel.abo} · SwissPass</b><span class="row"><span>Kundennummer</span><span class="num" style="opacity:1">${chunk("482913076")}</span></span></div>
+ <div class="abo"><span class="row"><span>Dein Abo</span><span>${REAL?"für Preisschätzungen":"gültig bis 03/2027"}</span></span><b style="font:700 22px var(--sysd)">${S.onbSel.abo==="Keins"?"Kein Abo":S.onbSel.abo}${REAL?"":" · SwissPass"}</b>${REAL?`<span class="row"><span>Ändern unter Einstellungen</span><span></span></span>`:`<span class="row"><span>Kundennummer</span><span class="num" style="opacity:1">${chunk("482913076")}</span></span>`}</div>
  <div style="height:12px"></div>
  <button class="pts" onclick="go('bonus')"><span class="row"><span class="sm13" style="opacity:.9;font-weight:600">porta Punkte · ${tier}</span>${chev().replace("var(--ter)","#fff")}</span><span class="big">${S.points.toLocaleString("de-CH")}</span><span class="sm13" style="opacity:.92">= ${chf(S.points/100)} Reiseguthaben · ${toGold?`${toGold.toLocaleString("de-CH")} bis Gold`:"Stufe Gold erreicht"}</span><span class="prog"><i style="width:${Math.min(100,S.points/50)}%"></i></span></button>
  <div class="group" style="margin-top:18px">
@@ -2195,14 +2235,14 @@ V.sources=()=>{
  return {title:"Daten & Quellen",back:true,html:`<div class="lt"><small>Ehrlich gekennzeichnet</small>Daten & Quellen</div>
  <div class="gh">Live aus offenen Schnittstellen</div><div class="group">
   ${row("Sharing-Fahrzeuge","sharedmobility.ch (Bundesamt für Energie) · E-Scooter, Velos, Carsharing"+(LIVE.veh.st==="ok"?` · ${LIVE.veh.n} in der Nähe`:""),st(LIVE.veh))}
-  ${row("ÖV-Abfahrten","transport.opendata.ch · Zürich Wiedikon, Schmiede Wiedikon",st(LIVE.dep))}
+  ${row("ÖV-Abfahrten","transport.opendata.ch · "+(REAL?"die 3 nächsten Haltestellen um deinen Standort":"Zürich Wiedikon, Schmiede Wiedikon"),st(LIVE.dep))}
   ${row("ÖV-Verbindungen und Ortssuche","transport.opendata.ch · beim Eingeben eines Ziels",st(LIVE.conn))}</div>
  ${LIVE.veh.st==="err"||LIVE.dep.st==="err"?`<p class="gf">Live-Abrufe sind in dieser Umgebung gesperrt oder offline. Die claude.ai-Vorschau erlaubt keine externen Datenabrufe. Die gleiche Datei in Safari oder Chrome geöffnet, oder auf einer eigenen Domain, lädt die Daten live.</p>`:""}
  <div class="gh">Beispiel oder Schätzung</div><div class="group">
   ${row("Uber und Taxi","Keine offenen Daten. Echte Buchung braucht Partnerverträge.",`<span class="val">Beispiel</span>`)}
   ${row("Preise","ÖV-Tarife und Sharing-Tarife sind geschätzt.",`<span class="val">Schätzung</span>`)}
   ${row("Buchung und Zahlung","Simuliert. Braucht TOMP-API bzw. Verträge mit Anbietern und SBB.",`<span class="val">Simulation</span>`)}
-  ${REAL?row("Suche und Verbindungen","Jedes Ziel, echte Fahrplandaten ab deinem Standort",`<span class="val">Live</span>`)+row("Familie, Gruppen, Assistent","Beispieldaten für die Demo",`<span class="val">Beispiel</span>`)+row("Standort","Beim Planen per GPS (nächste Haltestelle). Die Karte zeigt weiterhin Zürich Wiedikon.",`<span class="val">GPS</span>`)
+  ${REAL?row("Suche und Verbindungen","Jedes Ziel, echte Fahrplandaten ab deinem Standort",`<span class="val">Live</span>`)+row("Familie, Gruppen, Assistent","Beispieldaten für die Demo",`<span class="val">Beispiel</span>`)+row("Standort","Beim Planen und auf der Karte per GPS; ohne Freigabe Zürich HB. Karte © OpenStreetMap-Mitwirkende."+(REAL?" Punkte, Reisedokumente: Beispiel.":""),`<span class="val">GPS</span>`)
   :row("Reisen, Familie, Assistent","Beispieldaten für die Demo",`<span class="val">Beispiel</span>`)+row("Standort","Fest: Zürich Wiedikon (Kartenausschnitt ca. 0,8 km)",`<span class="val">Fest</span>`)}</div>
  <div class="gh">Auf diesem Gerät gespeichert</div><div class="group">
   ${row("Reisen, Billette, Einstellungen, Punkte",S.restored?"Beim Start wiederhergestellt":"Wird bei jeder Änderung gespeichert, nur lokal",`<span class="val">lokal</span>`)}</div>
@@ -2433,7 +2473,7 @@ function jumpF(f){
 }
 function side(){
  const cur=f=>{const [k,sub]=f.split(":"); return k===S.screen&&(!sub||S.acct===sub)};
- return `<div class="sm13 sec" style="text-transform:uppercase;letter-spacing:.04em;font-weight:600">porta · Prototyp v28 · Durchgehende Buchung in der Web-App</div>
+ return `<div class="sm13 sec" style="text-transform:uppercase;letter-spacing:.04em;font-weight:600">porta · Prototyp v29 · Karte am eigenen Standort</div>
  <h2>Sag, wohin du willst. porta bringt dich an.</h2>
  <p>Klick dich im Gerät durch oder spring direkt zu einem Bereich. Alles ist bedienbar: Buchen, Ergänzen, Gruppen, Punkte, Stornieren.</p>
  <div class="feat">${FEATS.map(f=>`<button aria-current="${cur(f[0])}" onclick="jumpF('${f[0]}')"><span class="ico">${ic(f[3],2)}</span><span><b>${f[1]}</b><small>${f[2]}</small></span></button>`).join("")}</div>
