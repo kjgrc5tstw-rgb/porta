@@ -845,7 +845,10 @@ function mapLoc(j){ const s=((j&&j.stations)||[]).find(x=>x&&x.coordinate&&x.coo
 // v26: Echt-Modus der Web-App speichert getrennt vom Demo-Stand
 const SKEY=()=>typeof REAL!=="undefined"&&REAL?"porta.real1":"porta.v16";
 function saveState(){ try{ if(typeof localStorage==="undefined"||typeof S==="undefined") return; const o={v:16}; ["trips","ai","groups","points","history","rides","redeemed","theme","big","reduce","notif","prefs","privacy","faceid","onbSel","perms","tickets","inbox","webSwap","webSwapK"].forEach(k=>{ o[k]=S[k]; }); localStorage.setItem(SKEY(),JSON.stringify(o)); }catch(e){} }
-function loadState(){ try{ if(typeof localStorage==="undefined") return false; const o=JSON.parse(localStorage.getItem(SKEY())||"null"); if(!o||o.v!==16) return false; Object.keys(o).forEach(k=>{ if(k!=="v"&&o[k]!==undefined&&o[k]!==null) S[k]=o[k]; }); S.restored=true; return true; }catch(e){ return false; } }
+function loadState(){ try{ if(typeof localStorage==="undefined") return false; const o=JSON.parse(localStorage.getItem(SKEY())||"null"); if(!o||o.v!==16) return false; Object.keys(o).forEach(k=>{ if(k!=="v"&&o[k]!==undefined&&o[k]!==null) S[k]=o[k]; });
+  // v29: Echt-Modus startete bis v28 mit den Demo-Punkten (3240) und Demo-Verlauf → einmalig herausrechnen
+  if(typeof REAL!=="undefined"&&REAL&&Array.isArray(S.history)&&S.history.some(h=>h&&h[0]==="Lena eingeladen")){ S.points=Math.max(0,(S.points||0)-3240); S.history=S.history.filter(h=>!["Zermatt-Wochenende gebucht","Zug statt Flug nach Paris","Lena eingeladen"].includes(h&&h[0])); }
+  S.restored=true; return true; }catch(e){ return false; } }
 function resetState(){ try{ localStorage.removeItem(SKEY()); }catch(e){} if(typeof location!=="undefined"&&location.reload) location.reload(); }
 
 /* =================== v19: Übergabe Webseite → App ===================
