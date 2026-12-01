@@ -735,7 +735,7 @@ html.pwa.pdk body{background:#030605}
 <body>
 <div class="wrap">
  <div class="top">
-  <div><div class="brand"><span class="mk"></span>porta</div><p>Von Tür zu Tür. Prototyp v27 · Echter Vergleich in der Web-App</p></div>
+  <div><div class="brand"><span class="mk"></span>porta</div><p>Von Tür zu Tür. Prototyp v28 · Durchgehende Buchung in der Web-App</p></div>
   <div class="ctrls">
       <div class="seg-top" role="group" aria-label="Darstellung"><button id="tLight" onclick="S.theme='light';render()">Hell</button><button id="tDark" onclick="S.theme='dark';render()">Dunkel</button><button id="tBig" onclick="S.big=!S.big;render()" aria-label="Grössere Schrift">Aa+</button></div>
   </div>
@@ -1413,7 +1413,7 @@ function liveSearch(){
   let from=st&&(st.id||st.name), note="";
   if(!from){ from=S.homeStop||"Zürich HB"; note=`Standort nicht freigegeben, Start ab ${from}`; }
   gps=st&&st.gps||null;
-  u.fromName=st?stName(st.name):from;
+  u.fromName=st?stName(st.name):from; u.fromQ=from;
   step(1,note||("Start: "+u.fromName+(st&&st.dist?` (ca. ${Math.round(st.dist)} m)`:"")));
   return getJSON(API.tp+"/connections?"+q({from,to:u.dest,date:u.date,time:u.time,limit:6}),15000).then(j=>{
    if(!alive()) return;
@@ -1463,6 +1463,69 @@ function liveBody(F,u,T,chipsU){
   ${src.share?"Velos und E-Scooter live von sharedmobility.ch"+(src.gps?" rund um deinen Standort":" rund um die Start-Haltestelle")+".":src.shareErr?"Sharing-Daten gerade nicht erreichbar.":""}
   Taxi- und Sharing-Tarife sind Schätzungen. Buchung und Zahlung sind simuliert.</p>
   <button class="btn sec" style="margin-top:10px" onclick="S.flow=null;tab('home')">Neuer Wunsch</button>`;
+}
+/* ===== v28: Durchgehende Buchung im Echt-Modus =====
+   Ein ÖV-Billett pro Verbindung (im Wallet, QR simuliert), Live-Status der gebuchten Verbindung (Verspätung, Gleis, Anschlüsse,
+   Auslastung) aus transport.opendata.ch, Storno bis zur Abfahrt mit voller Rückerstattung (simuliert). */
+const stShort=n=>String(n||"").replace(/^Zürich,\s*/,"");
+function liveBookExtras(items,o,u,id){
+ const pts=items.filter(i=>PASS_TYPES.includes(i.type));
+ const main=pts.find(i=>i.type==="train")||pts[0];
+ pts.forEach((i,k)=>{ i.tk=id; i.ref=main.ref; if(k) i.inTk=true; });
+ if(pts[0]) pts[0].tkt={prov:main.prov,title:`${stShort(u.fromName)} → ${stShort(u.toName||u.dest)}`,abo:S.onbSel.abo,people:u.people.length,n:pts.length,arr:o.arr,dep:o.dep};
+ items.forEach(i=>{ i.depTs=o.depTs; i.storno=PASS_TYPES.includes(i.type)?"Bis zur Abfahrt kostenlos, voller Betrag zurück":i.type==="taxi"?"Kostenlos bis zur Abholung":i.type==="scooter"||i.type==="bike"?"Reservierung jederzeit kostenlos aufheben":"Keine Kosten, einfach entfernen"; });
+}
+LIVE.trip={};
+const PL=p=>String(p||"").replace("!","");
+// connections-Eintrag → Live-Status (rein, testbar)
+function tripLiveData(c){
+ const secs=((c&&c.sections)||[]).filter(s=>s.journey).map(s=>{ const d=s.departure||{}, a=s.arrival||{}, pd=d.prognosis||{}, ch=String(d.platform||"").includes("!");
+  const pln=pd.platform&&PL(pd.platform)!==PL(d.platform)?PL(pd.platform):ch?PL(d.platform):"";
+  return {line:lineName(s.journey.category,s.journey.number),train:ptCat(s.journey.category)==="train",from:stShort(stName((d.station||{}).name)),to:stShort(stName((a.station||{}).name)),
+   dep:tsHM(d.departureTimestamp),arr:tsHM(a.arrivalTimestamp),depTs:d.departureTimestamp,arrTs:a.arrivalTimestamp,dd:d.delay||0,ad:a.delay||0,pl:PL(d.platform),pln,cap:pd.capacity2nd||null}; });
+ const risk=[]; for(let k=1;k<secs.length;k++){ const p=secs[k-1], n=secs[k]; if(p.arrTs&&n.depTs&&(n.depTs+n.dd*60)-(p.arrTs+p.ad*60)<120) risk.push(p.to); }
+ const last=secs[secs.length-1]||{};
+ return {secs,risk,arrDelay:(c&&c.to&&c.to.delay)||last.ad||0,arr:last.arr||"",arrTs:last.arrTs||0};
+}
+function loadTripLive(t){ const c=t.conn; if(!c||!canFetch()) return;
+ const d=new Date((c.depTs-60)*1000), redraw=()=>{ if((S.screen==="trip"&&S.trip===t.id)||S.screen==="wallet") render(); };
+ getJSON(API.tp+"/connections?"+q({from:c.fromQ,to:c.to,date:iso(d),time:hhmm(d),limit:4}),12000).then(j=>{
+  const m=((j&&j.connections)||[]).find(x=>x&&x.from&&x.from.departureTimestamp===c.depTs);
+  LIVE.trip[t.id]={st:m?"ok":"none",at:Date.now(),d:m?tripLiveData(m):null}; redraw(); },
+  e=>{ LIVE.trip[t.id]={st:"err",at:Date.now(),d:(LIVE.trip[t.id]||{}).d,err:String((e&&e.message)||e)}; redraw(); });
+}
+// Live-Daten holen, wenn noch keine da oder älter als 60 s (nur am Reisetag, nur für ÖV)
+function tripLive(t){ const c=t.conn; if(!c||c.mode!=="pt"||!REAL||!canFetch()) return null; const now=Date.now()/1000;
+ if(now>c.arrTs+20*60||c.depTs-now>24*3600) return null;
+ const L=LIVE.trip[t.id]; if(!L||(L.st!=="loading"&&Date.now()-L.at>60000)){ LIVE.trip[t.id]={st:"loading",at:Date.now(),d:L&&L.d}; setTimeout(()=>loadTripLive(t),0); }
+ return LIVE.trip[t.id];
+}
+const CAP=["","wenig besetzt","mittel besetzt","stark besetzt"];
+function tripLiveCard(t){
+ const c=t.conn; if(!c||!REAL) return "";
+ const now=Date.now()/1000, box=(h,b)=>`<div class="card" style="margin:0 0 14px;padding:14px 16px"><div class="row" style="justify-content:space-between;gap:8px"><b>${h}</b></div>${b}</div>`;
+ if(c.mode!=="pt"){ return now>c.arrTs+20*60?box("Fahrt vorbei",`<p class="sec sm13" style="margin:4px 0 0">Ankunft war um ${tsHM(c.arrTs)}.</p>`):
+  box(c.mode==="taxi"?"Taxi bestellt":c.mode==="walk"?"Fussweg geplant":c.mode==="car"?"Autofahrt geplant":"Fahrzeug reserviert",`<p class="sec sm13" style="margin:4px 0 0">${c.mode==="taxi"?"Abholung":"Start"} um ${tsHM(c.depTs)}, Ankunft ca. ${tsHM(c.arrTs)}.${c.mode==="taxi"?" Die Bestellung ist im Prototyp simuliert, es kommt kein echtes Taxi.":c.mode==="scooter"||c.mode==="bike"?" Die Reservierung ist im Prototyp simuliert.":""}</p>`); }
+ if(now>c.arrTs+20*60) return box("Fahrt vorbei",`<p class="sec sm13" style="margin:4px 0 0">Ankunft in ${esc(stShort(c.to))} laut Fahrplan um ${tsHM(c.arrTs)}.</p>`);
+ if(c.depTs-now>24*3600) return box("Live-Status",`<p class="sec sm13" style="margin:4px 0 0">Verspätungen und Gleisänderungen erscheinen hier ab 24 Stunden vor der Abfahrt.</p>`);
+ const L=tripLive(t)||{st:"loading"}, d=L.d, refresh=`<button class="linkbtn" onclick="LIVE.trip['${t.id}']=null;render()">Aktualisieren</button>`;
+ if(!d) return box("Live-Status",`<p class="sec sm13" style="margin:4px 0 0">${L.st==="none"?`Diese Verbindung steht nicht mehr im Fahrplan, vielleicht fällt sie aus oder wurde geändert.</p><button class="btn pri sm" style="margin-top:10px" onclick="startFlow('von ${esc(stShort(c.from)).replace(/'/g,"")} nach ${esc(stShort(c.to)).replace(/'/g,"")}')">Neue Verbindung suchen</button><p class="gf" style="margin:8px 0 0">`:L.st==="err"?"Fahrplan gerade nicht erreichbar. ":"Wird live abgefragt …"} ${L.st!=="loading"?refresh:""}</p>`);
+ const late=d.arrDelay>0||d.secs.some(x=>x.dd>0), chg=d.secs.some(x=>x.pln);
+ const head=d.risk.length?`<span class="pill" style="background:var(--red);color:#fff">Anschluss in ${esc(d.risk[0])} gefährdet</span>`:late?`<span class="pill o">${d.arrDelay?"+"+d.arrDelay+" Min. Ankunft":"Verspätet"}</span>`:`<span class="pill g">${ic("check",2.4)}Pünktlich</span>`;
+ const rows=d.secs.map(x=>`<div class="row" style="justify-content:flex-start;gap:10px;margin-top:10px;align-items:flex-start"><span class="ico">${ic(x.train?"train":"bus",2)}</span><span style="flex:1"><b>${esc(x.line)}</b> · ab ${esc(x.from)} ${x.dep}${x.dd?` <b style="color:var(--orange,#C25E00)">+${x.dd}</b>`:""}<br><span class="sec sm13">${x.pl||x.pln?(x.train?"Gleis ":"Kante ")+(x.pln?`<s>${esc(x.pl)}</s> <b style="color:var(--orange,#C25E00)">${esc(x.pln)} (geändert)</b>`:esc(x.pl)):""}${x.cap?(x.pl||x.pln?" · ":"")+CAP[x.cap]:""}${x.pl||x.pln||x.cap?" · ":""}an ${esc(x.to)} ${x.arr}${x.ad?` <b style="color:var(--orange,#C25E00)">+${x.ad}</b>`:""}</span></span></div>`).join("");
+ return `<div class="card" style="margin:0 0 14px;padding:14px 16px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>Live-Status</b>${head}</div>${rows}
+  <p class="gf" style="margin:10px 0 0">Stand ${hhmm(new Date(L.at))} · transport.opendata.ch${chg?" · Gleisänderung beachten":""} · ${L.st==="loading"?"aktualisiert …":refresh}</p></div>`;
+}
+function openLiveTicket(i,t){
+ const k=i.tkt, L=t.conn?tripLive(t):null, d=L&&L.d, s0=d&&d.secs[0];
+ sheet(`<div class="pass" style="background:${passColor(i.type)};margin:0 0 14px;cursor:default"><span class="row"><b>${esc(k.prov||i.prov)}</b><small>${dShort(i.day)} · ab ${k.dep}</small></span><span class="big-t">${esc(k.title)}</span>
+  <span class="chips2"><span>Klasse<b>2.</b></span><span>Abo<b>${esc(k.abo==="Keins"?"keins":k.abo)}</b></span><span>Reisende<b>${k.people}</b></span></span></div>
+ ${s0?`<p class="sm13" style="text-align:center;margin:-4px 0 10px">${esc(s0.line)}${s0.pln||s0.pl?` · ${s0.train?"Gleis":"Kante"} ${esc(s0.pln||s0.pl)}`:""}${s0.dd?` · <b style="color:var(--orange,#C25E00)">+${s0.dd} Min.</b>`:" · pünktlich"} <span class="sec">(live, ${hhmm(new Date(L.at))})</span></p>`:""}
+ <div style="display:flex;justify-content:center">${qrSVG(i.ref||i.id)}</div><p class="code" style="margin:12px 0 2px">${chunk(i.ref||i.id)}</p>
+ <p class="sec sm13" style="text-align:center;margin:0 0 14px">Gültig am ${dShort(i.day)} für diese Verbindung${k.n>1?` (${k.n} Fahrten)`:""}, Ankunft ${k.arr} · ${chf(i.price)}</p>
+ <button class="wallet-add" onclick="closeSheet();toast('Zu Apple Wallet hinzugefügt · Platzhalter',true)">${ic("wallet",2)}Zu Apple Wallet hinzufügen</button>
+ <button class="btn sec" style="margin-top:8px" onclick="askCancel('${i.id}')">Billett stornieren</button>
+ <p class="gf" style="text-align:center">Simulation: kein gültiges Billett, der QR-Code wird bei einer Kontrolle nicht akzeptiert.</p>`);
 }
 function toggleDemo(){ try{ if(REAL) localStorage.setItem("porta.demo","1"); else localStorage.removeItem("porta.demo"); }catch(e){} if(typeof location!=="undefined"&&location.reload) location.reload(); }
 V.flow=()=>{
@@ -1529,9 +1592,11 @@ function confirmBooking(status,note){
  const u=S.flow.u, T=TPL[u.key], o=T.opts.find(x=>x.id===S.flow.sel);
  const id="t"+Date.now().toString(36), mk=MAPS[T.map].pts, keys=Object.keys(mk);
  const items=o.legs.map((l,k)=>({id:id+"_"+k,day:u.date,t:l[1],type:l[0],title:legName(l,u),sub:l[3],prov:l[4],swiss:/\bSBB\b|ZVV|VBSG|BOB|BLS|PostAuto|Matterhorn|Swiss International|Mobility|PubliBike/.test(l[4])&&!(u.key==="gen"&&u.abroad),price:+(l[5]*(["hotel","taxi"].includes(l[0])?1:u.people.length)).toFixed(2),status,storno:"Erstattbar bis Abfahrt",ref:status==="Offen"?"":(l[4].replace(/[^A-Z]/g,"").slice(0,3)||"POR")+String(100000+Math.floor(Math.random()*899999))}));
+ if(u.key==="live") liveBookExtras(items,o,u,id);
  const m=JSON.parse(JSON.stringify(MAPS[T.map])); m.pts={}; items.forEach((it,k)=>m.pts[it.id]=mk[keys[Math.min(k,keys.length-1)]]); MAPS[id]=m;
  const name=u.key==="gen"?"Reise nach "+u.dest:T.name;
  S.trips.push({id,name,short:u.key==="gen"?u.dest:T.short,scene:T.scene,map:id,start:u.date,end:u.date,people:u.people,kind:T.daily?"daily":"trip",items});
+ if(u.key==="live") S.trips[S.trips.length-1].conn={mode:o.mode,fromQ:u.fromQ||u.fromName,from:u.fromName,to:u.toName||u.dest,date:u.date,depTs:o.depTs,arrTs:o.arrTs};
  if(status==="Bestätigt"){ S.points+=Math.round(optPrice(o,u)); S.history.unshift([name+" gebucht","+"+Math.round(optPrice(o,u))]); }
  const free=!!(o.own||o.mode==="walk"), pass=o.legs.some(l=>PASS_TYPES.includes(l[0])), soon=until(u.date)<=7&&status==="Bestätigt"&&pass;
  const box=document.querySelector&&document.querySelector(".sheet");
@@ -1581,14 +1646,15 @@ V.trip=()=>{
   ${open.length?`<button class="btn pri" style="margin-top:12px" onclick="bookOpen()">${open.length===1?"Offene Buchung":"Offene Buchungen"} abschliessen · ${chf(open.reduce((s,i)=>s+i.price,0))}</button>`:""}`;
  const main=`
  <div class="lt" style="margin-top:4px"><small>${range(t)} · ${rel(t.start)}</small>${t.name}</div>
- <div class="row" style="margin:-4px 2px 14px">${avatars(t.people)}<span class="sec sm13">${ic("shield",2).replace("<svg","<svg width='13' height='13' style='vertical-align:-2px'")} Ankunft garantiert</span></div>
+ <div class="row" style="margin:-4px 2px 14px">${avatars(t.people)}${t.conn?"":`<span class="sec sm13">${ic("shield",2).replace("<svg","<svg width='13' height='13' style='vertical-align:-2px'")} Ankunft garantiert</span>`}</div>
+ ${tripLiveCard(t)}
  ${t.live&&until(t.start)<=7?`<button class="livecard" onclick="S.live='ok';go('live')"><span class="m"></span><span style="flex:1"><b>Unterwegs-Modus</b><br><span class="sm13" style="opacity:.75">Am Reisetag führt dich porta Schritt für Schritt</span></span>${chev()}</button><div style="height:12px"></div>`:""}
  ${seg("trip",[["plan","Ablauf"],["book","Buchungen"+(open.length?" · "+open.length+" offen":"")]],S.tripTab)}
  <div class="${swapCls("trip")}">${S.tripTab==="plan"?plan:books}</div>
  <div class="group" style="margin-top:16px">
   <button class="cell" onclick="openAdd()"><span class="ico">${ic("plus",2)}</span><span class="tx"><b>Etwas ergänzen</b><small>E-Bike, Taxi, Carsharing</small></span>${chev()}</button>
   <button class="cell" onclick="openOwn()"><span class="ico">${ic("doc",2)}</span><span class="tx"><b>Eigene Buchung nachreichen</b><small>Etwas anderswo gebucht? Hier hinzufügen</small></span>${chev()}</button>
- </div>`;
+ </div>${t.conn&&its.length?`<button class="btn red" style="margin-top:12px" onclick="askCancel('${its[0].id}',true)">Ganze Fahrt stornieren</button>`:""}`;
  const head=`<div class="thead">${t.kind==="daily"||!MAPS[t.map]?scene(t.scene,true):`<img src="${IMG[MAPS[t.map].img]}" alt="">`}<div class="navbar"><button class="bk" onclick="back()">${ic("back",2.4)}Reisen</button><button class="ibtn" aria-label="Teilen" onclick="openShare()">${ic("share",2)}</button></div></div>`;
  if(S.dev==="mac"&&MAPS[t.map]) return {title:t.short,wide:true,raw:true,html:head+`<div class="mwide"><div>${main}</div><aside><div style="height:20px"></div>${mapBox(t,its[0],true)}<p class="gf">Tippe ein Element an, um es auf der Karte zu sehen.</p></aside></div>`};
  return {title:t.short,raw:true,html:head+main};
@@ -1611,7 +1677,7 @@ function openBooking(id){
  </div>
  <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
   ${i.status==="Offen"?`<button class="btn pri" onclick="bookOne('${i.id}')">Jetzt buchen · ${chf(i.price)}</button>`:""}
-  ${PASS_TYPES.includes(i.type)&&i.status==="Bestätigt"?`<button class="btn dk" onclick="openPass('${i.id}')">${ic("ticket",2)}Ticket zeigen</button>`:""}
+  ${PASS_TYPES.includes(i.type)&&i.status==="Bestätigt"?`<button class="btn dk" onclick="openPass('${i.inTk?(t.items.find(x=>x.tk===i.tk&&x.tkt)||i).id:i.id}')">${ic("ticket",2)}Ticket zeigen</button>`:""}
   ${MAPS[t.map]?`<button class="btn sec" onclick="S.mapTrip='${t.id}';S.mapSel='${i.id}';S.mapDraw=false;S.mapView='trips';tab('map')">${ic("map",2)}Auf der Karte</button>`:""}
   ${swapCtx(t,i)?`<button class="btn sec" onclick="openSwap('${i.id}')">${i.status==="Offen"?"Ersetzen":"Ersetzen und umbuchen"}</button>`:""}
   ${i.status!=="Offen"?`<button class="btn red" onclick="askCancel('${i.id}')">Stornieren</button>`:""}
@@ -1619,8 +1685,18 @@ function openBooking(id){
 }
 function bookOne(id){ const {i}=findItem(id); i.status="Bestätigt"; i.ref="POR"+String(100000+Math.floor(Math.random()*899999)); closeSheet(); render(); toast("Gebucht",true); }
 function bookOpen(){ const t=tripById(S.trip); t.items.filter(i=>i.status==="Offen").forEach(i=>{i.status="Bestätigt";i.ref="POR"+String(100000+Math.floor(Math.random()*899999));}); render(); toast("Alle Buchungen bestätigt",true); }
-function askCancel(id){ const {i}=findItem(id); sheet(`<h3>${i.title} stornieren?</h3><p class="sec">${i.storno}. porta informiert den Anbieter und passt den Reiseplan an.</p><div style="display:flex;flex-direction:column;gap:8px;margin-top:14px"><button class="btn" style="background:var(--red);color:#fff" onclick="doCancel('${id}')">Stornieren</button><button class="btn sec" onclick="closeSheet()">Behalten</button></div>`); }
-function doCancel(id){ const {i}=findItem(id); i.status="Storniert"; closeSheet(); render(); toast("Storniert · Anbieter informiert"); }
+// v28: Ein ÖV-Billett gilt für alle Fahrten einer Verbindung → wird gemeinsam storniert. all=true: ganze Reise.
+const cancelGroup=(i,t,all)=>all?t.items.filter(x=>x.status!=="Storniert"):i.tk?t.items.filter(x=>x.tk===i.tk&&x.status!=="Storniert"):[i];
+const cancelLate=(g)=>g.some(x=>x.depTs&&x.status==="Bestätigt"&&PASS_TYPES.concat(["taxi"]).includes(x.type)&&Date.now()/1000>x.depTs);
+function askCancel(id,all){ const {i,t}=findItem(id); if(!i) return; const g=cancelGroup(i,t,all), refund=g.filter(x=>x.status==="Bestätigt").reduce((s,x)=>s+(x.price||0),0);
+ if(i.depTs&&cancelLate(g)){ sheet(`<h3>Nicht mehr stornierbar</h3><p class="sec">Die Abfahrt um ${i.t} ist vorbei. Ein Billett lässt sich nur bis zur Abfahrt kostenlos stornieren.</p><button class="btn sec" style="margin-top:14px" onclick="closeSheet()">OK</button>`); return; }
+ const what=all?esc(t.name):i.tkt?"Billett "+esc(i.tkt.title):esc(i.title);
+ sheet(`<h3>${what} stornieren?</h3><p class="sec">${esc(i.storno)}.${g.length>1&&!all?` Das Billett gilt für ${g.length} Fahrten, alle werden storniert.`:""}${i.depTs&&refund?` Du erhältst ${chf(refund)} zurück auf dein Zahlungsmittel (im Prototyp simuliert).`:""} porta informiert den Anbieter und passt den Reiseplan an.</p><div style="display:flex;flex-direction:column;gap:8px;margin-top:14px"><button class="btn" style="background:var(--red);color:#fff" onclick="doCancel('${id}',${all?"true":"false"})">Stornieren${i.depTs&&refund?" · "+chf(refund)+" zurück":""}</button><button class="btn sec" onclick="closeSheet()">Behalten</button></div>`); }
+function doCancel(id,all){ const {i,t}=findItem(id); if(!i) return; const g=cancelGroup(i,t,all), refund=g.filter(x=>x.status==="Bestätigt").reduce((s,x)=>s+(x.price||0),0);
+ g.forEach(x=>{ x.status="Storniert"; });
+ const rest=allItems(t); if(t.conn&&rest.length&&rest.every(x=>x.type==="walk")) rest.forEach(x=>{ x.status="Storniert"; });   // nur Fusswege übrig → ganze Fahrt weg
+ if(i.depTs&&refund){ S.points=Math.max(0,S.points-Math.round(refund)); S.history.unshift([t.name+" storniert","−"+Math.round(refund)]); }
+ closeSheet(); if(!allItems(t).length&&S.screen==="trip"){ S.stack=[]; S.screen="trips"; S.tab="trips"; } render(); toast(i.depTs&&refund?`Storniert · ${chf(refund)} zurück (simuliert)`:"Storniert · Anbieter informiert"); }
 /* =================== v23: Ersetzen in gebuchten Reisen ===================
    Kurze Teilstücke (Zubringer, Weg in die Stadt, Taxi vor Ort) lassen sich auch nach dem Buchen ersetzen.
    Reisen von der Webseite rechnen mit planTrip und dem gespeicherten Plan (wie vor dem Buchen: Flug/Fernzug bleibt fix, davor rückwärts, danach vorwärts).
@@ -2050,12 +2126,12 @@ V.map=()=>{
 const passColor=t=>({flight:"#1C1C1E",train:"#14532D",activity:"#0E7A3D",bus:"#1F3D2E"})[t]||"#2C2C2E";
 V.wallet=()=>{
  const soon=[], later=[];
- upcoming().forEach(t=>{ const p=allItems(t).filter(i=>PASS_TYPES.includes(i.type)&&i.status==="Bestätigt"); if(!p.length) return; (until(t.start)<=7?soon:later).push({t,p}); });
+ upcoming().forEach(t=>{ const p=allItems(t).filter(i=>PASS_TYPES.includes(i.type)&&i.status==="Bestätigt"&&!i.inTk); if(!p.length) return; (until(t.start)<=7?soon:later).push({t,p}); });
  const byDay={}; soon.forEach(({t,p})=>p.forEach(i=>{(byDay[i.day]=byDay[i.day]||[]).push({...i,trip:t})}));
  const days=Object.keys(byDay).sort();
  return {title:"Wallet",right:`<button class="ibtn" aria-label="Ticket nachreichen" onclick="openOwn()">${ic("plus",2.2)}</button>`,html:`<div class="lt">Wallet</div>
  ${days.length?`<button class="wallet-add" onclick="toast('Zu Apple Wallet hinzugefügt · Platzhalter',true)">${ic("wallet",2)}Alle zu Apple Wallet hinzufügen</button>`:""}
- ${days.length?days.map(d=>`<div class="gh">${rel(d)} · ${dShort(d)}</div><div class="stack">${byDay[d].sort((a,b)=>a.t.localeCompare(b.t)).map((i,k,a)=>`<button class="pass ${k===a.length-1?"last":""}" style="background:${passColor(i.type)}" onclick="openPass('${i.id}')"><span class="row"><b>${i.prov}</b><small>${i.t}</small></span>${k===a.length-1?`<span class="big-t">${i.title}</span><span class="chips2"><span>Reise<b>${i.trip.short}</b></span><span>Details<b>${i.sub.split(" · ")[0]}</b></span></span>`:`<small>${i.title}</small>`}</button>`).join("")}</div>`).join(""):`<div class="empty">In den nächsten 7 Tagen brauchst du keine Tickets.</div>`}
+ ${days.length?days.map(d=>`<div class="gh">${rel(d)} · ${dShort(d)}</div><div class="stack">${byDay[d].sort((a,b)=>a.t.localeCompare(b.t)).map((i,k,a)=>`<button class="pass ${k===a.length-1?"last":""}" style="background:${passColor(i.type)}" onclick="openPass('${i.id}')"><span class="row"><b>${esc(i.tkt&&i.tkt.prov||i.prov)}</b><small>${i.t}</small></span>${k===a.length-1?`<span class="big-t">${esc(i.tkt?i.tkt.title:i.title)}</span><span class="chips2"><span>Reise<b>${i.trip.short}</b></span><span>Details<b>${i.sub.split(" · ")[0]}</b></span></span>`:`<small>${esc(i.tkt?i.tkt.title:i.title)}</small>`}</button>`).join("")}</div>`).join(""):`<div class="empty">In den nächsten 7 Tagen brauchst du keine Tickets.</div>`}
  ${later.length?`<div class="gh">Später</div><div class="group">${later.map(({t,p})=>`<div class="later"><span class="ico">${ic("lock",2)}</span><span style="flex:1"><b>${t.short}</b><br><span class="sec sm13">${p.length} Tickets · erscheinen am ${dShort(iso(addDays(toD(t.start),-7)))}</span></span></div>`).join("")}</div>
  <p class="gf">Tickets erscheinen 7 Tage vor der Reise. So siehst du nur, was du bald brauchst.</p>`:""}
  ${(S.tickets||[]).length?`<div class="gh">ÖV-Billette</div><div class="group">${S.tickets.slice(0,6).map((k,n)=>`<button class="cell" onclick="openTicket(${n})"><span class="ico">${ic("bus",2)}</span><span class="tx"><b>Nach ${esc(k.to)}</b><small>${dShort(k.day)} · ab ${k.dep} · ${esc((k.lines||[]).join(" + "))}</small></span><span class="val num">${chf(k.price)}</span>${chev()}</button>`).join("")}</div><p class="gf">In porta gekauft (Simulation). Gespeichert auf diesem Gerät.</p>`:""}`};
@@ -2073,6 +2149,7 @@ function qrSVG(seed){
  return `<svg class="qr" width="170" height="170" viewBox="-6 -6 ${n*c+12} ${n*c+12}" role="img" aria-label="QR-Code (Beispiel)"><rect x="-6" y="-6" width="${n*c+12}" height="${n*c+12}" fill="#fff"/><g fill="#111">${r}</g></svg>`;
 }
 function openPass(id){ const {i,t}=findItem(id); if(!i) return;
+ if(i.tkt) return openLiveTicket(i,t);
  sheet(`<div class="pass" style="background:${passColor(i.type)};margin:0 0 14px;cursor:default"><span class="row"><b>${i.prov}</b><small>${dShort(i.day)} · ${i.t}</small></span><span class="big-t">${i.title}</span><span class="chips2"><span>Details<b>${i.sub}</b></span></span></div>
  ${qrSVG(i.ref||i.id)}<p class="code" style="margin:12px 0 2px">${chunk(i.ref||i.id)}</p><p class="sec sm13" style="text-align:center;margin:0 0 14px">${t.people.length} Reisende · ${t.short}</p>
  <button class="wallet-add" onclick="closeSheet();toast('Zu Apple Wallet hinzugefügt · Platzhalter',true)">${ic("wallet",2)}Zu Apple Wallet hinzufügen</button>
@@ -2356,7 +2433,7 @@ function jumpF(f){
 }
 function side(){
  const cur=f=>{const [k,sub]=f.split(":"); return k===S.screen&&(!sub||S.acct===sub)};
- return `<div class="sm13 sec" style="text-transform:uppercase;letter-spacing:.04em;font-weight:600">porta · Prototyp v27 · Echter Vergleich in der Web-App</div>
+ return `<div class="sm13 sec" style="text-transform:uppercase;letter-spacing:.04em;font-weight:600">porta · Prototyp v28 · Durchgehende Buchung in der Web-App</div>
  <h2>Sag, wohin du willst. porta bringt dich an.</h2>
  <p>Klick dich im Gerät durch oder spring direkt zu einem Bereich. Alles ist bedienbar: Buchen, Ergänzen, Gruppen, Punkte, Stornieren.</p>
  <div class="feat">${FEATS.map(f=>`<button aria-current="${cur(f[0])}" onclick="jumpF('${f[0]}')"><span class="ico">${ic(f[3],2)}</span><span><b>${f[1]}</b><small>${f[2]}</small></span></button>`).join("")}</div>
